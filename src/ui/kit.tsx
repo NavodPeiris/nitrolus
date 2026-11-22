@@ -1,0 +1,119 @@
+import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
+
+/** An icon component, as most icon libraries export them. */
+export type IconComponent = ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
+
+/** The icons the chat components draw. Each has a plain default. */
+export type IconName = 'chevron-down' | 'chevron-right' | 'copy' | 'check' | 'play' | 'list' | 'close' | 'table';
+
+/**
+ * What an app injects into the chat components: its own link (a router's,
+ * to keep navigation in the app), image, card frame (e.g. a pointer
+ * spotlight), icons, and extra class names per part. Every part already has
+ * a default look on the `--nl-*` variables; class names are added to it.
+ */
+export interface UiKit {
+  Link?: ComponentType<{ href: string; className?: string; target?: string; rel?: string; children: ReactNode }>;
+  Image?: ComponentType<{ src: string; alt: string; className?: string; onError?: () => void }>;
+  /** Wraps a standalone card: gets the card's classes and content. */
+  CardFrame?: ComponentType<{ className: string; children: ReactNode }>;
+  /** The app's button, for actions such as Skip and Submit. */
+  Button?: ComponentType<KitButtonProps>;
+  icons?: Partial<Record<IconName, IconComponent>>;
+  /** Extra classes by part, e.g. `{ card: 'my-card', 'table.row': 'my-row' }`. */
+  classNames?: Partial<Record<string, string>>;
+}
+
+export interface KitButtonProps {
+  variant: 'primary' | 'ghost';
+  disabled?: boolean;
+  onClick?: () => void;
+  className?: string;
+  children: ReactNode;
+}
+
+/** An action through the app's `Button`, or a plain styled button. */
+export function KitButton(props: KitButtonProps) {
+  const Button = useUiKit().Button;
+  if (Button) return <Button {...props} />;
+  const { variant, className, children, ...rest } = props;
+  return (
+    <button type="button" className={cx('nl-btn', `nl-btn-${variant}`, className)} {...rest}>
+      {children}
+    </button>
+  );
+}
+
+const KitContext = createContext<UiKit>({});
+
+/** Provides the app's kit to every chat component below it. */
+export function UiKitProvider({ kit, children }: { kit: UiKit; children: ReactNode }) {
+  return <KitContext.Provider value={kit}>{children}</KitContext.Provider>;
+}
+
+export const useUiKit = () => useContext(KitContext);
+
+export const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
+
+/** A part's default class plus the app's own for it. */
+export function usePart() {
+  const kit = useUiKit();
+  return (part: string, ...names: (string | false | null | undefined)[]) => cx(...names, kit.classNames?.[part]);
+}
+
+const svg = (path: ReactNode, fill = false) =>
+  function DefaultIcon({ className }: { className?: string }) {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        className={className}
+        aria-hidden="true"
+        fill={fill ? 'currentColor' : 'none'}
+        stroke={fill ? 'none' : 'currentColor'}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {path}
+      </svg>
+    );
+  };
+
+const DEFAULT_ICONS: Record<IconName, IconComponent> = {
+  'chevron-down': svg(<path d="m6 9 6 6 6-6" />),
+  'chevron-right': svg(<path d="m9 6 6 6-6 6" />),
+  copy: svg(
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+    </>,
+  ),
+  check: svg(<path d="m5 12 4.5 4.5L19 7" />),
+  play: svg(<path d="M8 5.5v13l10.5-6.5z" />, true),
+  list: svg(<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />),
+  close: svg(<path d="M6 6l12 12M18 6 6 18" />),
+  table: svg(
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 10h18M9 4v16" />
+    </>,
+  ),
+};
+
+/** The app's icon for `name`, or the default. */
+export function KitIcon({ name, className }: { name: IconName; className?: string }) {
+  const Icon = useUiKit().icons?.[name] ?? DEFAULT_ICONS[name];
+  return <Icon className={className} aria-hidden="true" />;
+}
+
+/** A link through the app's `Link`, or a plain anchor. */
+export function KitLink(props: { href: string; className?: string; target?: string; rel?: string; children: ReactNode }) {
+  const Link = useUiKit().Link;
+  if (Link) return <Link {...props} />;
+  const { href, children, ...rest } = props;
+  return (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  );
+}

@@ -27,7 +27,70 @@ import { DataTable, LinkList, Plan, Stats } from './information.js';
 import { Invalid, Pending, propsFor } from './shared.js';
 import { Chart, Citations, CodeDiff, ImageGallery } from './visual.js';
 
-export { ActivityGroup, ActivityLine } from './activity.js';
+export {
+  ActivityGroup,
+  ActivityLine,
+  StatusLine,
+  StepsGroup,
+  ThinkingIndicator,
+  TypingDots,
+  uniqueSteps,
+  type StepEntry,
+} from './activity.js';
+export {
+  Card,
+  CardBody,
+  CardHeader,
+  CardImage,
+  CardPoints,
+  CardProgress,
+  CardSection,
+  CardTitle,
+  Chip,
+  Chips,
+  IconTile,
+  LevelChip,
+  StageReferenceCard,
+  TopicChips,
+  type ChipTone,
+} from './card.js';
+export {
+  AnsweredNote,
+  MultiChoiceQuestion,
+  OptionButton,
+  QuestionCard,
+  SingleChoiceQuestion,
+  TextQuestion,
+  optionLetter,
+  type ChoiceOption,
+  type QuestionLabels,
+} from './questions.js';
+export {
+  ResultTable,
+  formatCell,
+  isNumericColumn,
+  readTable,
+  sortRows,
+  tableToTsv,
+  type ResultTableLabels,
+  type TableCell,
+  type TableColumn,
+  type TableColumnType,
+  type TableData,
+  type TableSort,
+  type TableTone,
+} from './table.js';
+export {
+  KitButton,
+  KitIcon,
+  KitLink,
+  UiKitProvider,
+  useUiKit,
+  type IconComponent,
+  type IconName,
+  type KitButtonProps,
+  type UiKit,
+} from './kit.js';
 export { ApprovalCard, OptionList, QuestionFlow, TextPrompt } from './decisions.js';
 export { DataTable, LinkList, Plan, Stats } from './information.js';
 export { Chart, Citations, CodeDiff, ImageGallery, diffLines } from './visual.js';

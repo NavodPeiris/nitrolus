@@ -20,7 +20,24 @@ import {
   Stats,
   TextPrompt,
   ToolApproval,
+  Card,
+  CardBody,
+  CardHeader,
+  CardTitle,
+  MultiChoiceQuestion,
+  ResultTable,
+  SingleChoiceQuestion,
+  StageReferenceCard,
+  StatusLine,
+  StepsGroup,
+  TextQuestion,
 } from './index.js';
+
+const Dot = ({ className }: { className?: string }) => <svg className={className} aria-hidden="true" />;
+const OPTIONS = [
+  { value: 'a', label: 'Joins' },
+  { value: 'b', label: 'Window functions' },
+];
 
 afterEach(cleanup);
 
@@ -63,6 +80,39 @@ const cases: [string, ReactElement][] = [
   ['ImageGallery', <ImageGallery title="Diagrams" images={[{ src: '/a.png', alt: 'Schema', caption: 'Tables' }]} />],
   ['ToolApproval', <ToolApproval call={call()} />],
   ['ActivityLine', <ActivityLine call={call({ status: 'running', label: 'Searching joins', approve: undefined })} />],
+  ['StatusLine', <StatusLine icon={Dot} label="Searching lessons" pending />],
+  [
+    'StepsGroup',
+    <StepsGroup
+      entries={[{ idx: 0, part: 'a' }, { idx: 1, part: 'b' }]}
+      keyOf={(entry) => String(entry.idx)}
+      isRunning={() => false}
+      renderLine={(entry) => <StatusLine icon={Dot} label={`Step ${entry.part}`} />}
+    />,
+  ],
+  [
+    'Card',
+    <Card linked>
+      <CardBody>
+        <CardHeader label="Lesson" tone="brand" context="SQL basics" />
+        <CardTitle href="https://example.com/joins">Joins</CardTitle>
+      </CardBody>
+    </Card>,
+  ],
+  ['StageReferenceCard', <StageReferenceCard icon={Dot} tone="info" title="Walkthrough" detail="5 steps" isOpen={false} onOpen={() => undefined} />],
+  [
+    'ResultTable',
+    <ResultTable
+      table={{
+        title: 'Scores',
+        columns: [{ label: 'Name' }, { label: 'Score', type: 'number' }, { label: 'Status', type: 'badge' }],
+        rows: [{ cells: [{ value: 'Ada' }, { value: 9 }, { value: 'Passed', tone: 'success' }] }],
+      }}
+    />,
+  ],
+  ['SingleChoiceQuestion', <SingleChoiceQuestion question="Which topic?" options={OPTIONS} index={1} total={2} onAnswer={() => undefined} onSkip={() => undefined} />],
+  ['MultiChoiceQuestion', <MultiChoiceQuestion question="Which topics?" options={OPTIONS} index={2} total={2} onAnswer={() => undefined} onSkip={() => undefined} />],
+  ['TextQuestion', <TextQuestion question="What do you want to learn?" index={1} total={1} onAnswer={() => undefined} onSkip={() => undefined} />],
 ];
 
 describe('built-in UIs pass axe', () => {
