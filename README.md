@@ -570,6 +570,33 @@ after a 300 KB tool output took 2,751 ms that way, and 11 ms here (one run,
 Node, jsdom). Unchanged parts keep their identity, so memoized part
 components don't re-render.
 
+## Chat UI and theming (`nitrolus/ui`)
+
+Ready-made pieces for a chat thread, styled on the `--nl-*` variables:
+
+- `Card` (with `CardBody`, `CardHeader`, `CardTitle`, `CardImage`, `CardSection`, `CardPoints`, `CardProgress`), `ResourceCard`, `StageReferenceCard`;
+- `Chip`, `LevelChip`, `TopicChips`, `IconTile`;
+- `ResultTable` (sorting, show more, copy as cells, rows that appear while the model streams) and `readTable` for half-streamed input;
+- `SingleChoiceQuestion`, `MultiChoiceQuestion`, `TextQuestion`;
+- `StatusLine`, `StepsGroup` with `uniqueSteps`, `ThinkingIndicator` and `TypingDots`.
+
+`nitrolus/openui/explainer/react` adds `explainerLibrary`, an OpenUI catalog for interactive explanations of data: tables with row tones, charts, Venn diagrams, steps, quizzes and controls, with `@Join` and `@GroupBy`. Load `nitrolus/openui/explainer.css` with it.
+
+Restyle at three levels:
+
+1. **Variables.** Map your design tokens to `--nl-*` on `:root`. The defaults have zero specificity, so your mapping always wins.
+2. **Class names.** Add your own classes to a part with `UiKit.classNames`, e.g. `{ card: 'my-card', 'explainer.code': 'my-code' }`.
+3. **Parts.** Inject your router link, image, card frame, button, icons, and the explainer's select, switch, tabs, progress, badge, chart plot and code colouring:
+
+```tsx
+import { UiKitProvider } from 'nitrolus/ui';
+import 'nitrolus/ui/styles.css';
+
+<UiKitProvider kit={{ Link: ({ href, ...p }) => <RouterLink to={href} {...p} />, icons: { check: CheckIcon } }}>
+  <Chat />
+</UiKitProvider>;
+```
+
 ## Built-in tool UIs
 
 | Component       | Role             | Use it for                                                 |
