@@ -366,16 +366,18 @@ const { tools } = artifactTools({
 ```
 
 - **Generate → validate → repair.** The model writes a whole page, or fills a reviewed template with data. Problems go back to it as diagnostics: three tries for pages, two for templates. Page repairs come back as SEARCH/REPLACE edit blocks, so a fix costs a few hundred tokens instead of the whole page again (`applyEdits`). Edits that can't be placed are reported by number. Input, output and time budgets come back as plain failures, never thrown errors.
-- **What the validator checks:**
-  - It's a complete standalone document.
+- **What the validator checks** (on the tree a browser builds, via parse5):
+  - It's a complete document. A fenced page is taken from the prose around it, prose after `</html>` is dropped, and missing boilerplate (doctype, `lang`, title, viewport) is filled in instead of costing a repair.
+  - Markup slips are normalized the way the browser fixes them; duplicate ids and markup nested deeper than 256 levels are errors.
   - Nothing loads from outside; images are inline `data:` only.
   - No frames, forms, `on*` handlers or `meta http-equiv`.
-  - Scripts don't use network, navigation, storage, `eval` or `Function`.
-  - CSS has no `@import` or outside `url()`, and doesn't redefine the theme variables.
+  - Scripts don't use network, navigation, storage, `eval` or `Function`, found with a scope-aware walk of the parsed script (acorn), so a local `const top = 4` is fine.
+  - CSS doesn't redefine the theme variables or use `prefers-color-scheme` (read with a spec-compliant tokenizer).
+  - Each diagnostic has a log-safe `rule` and a `message` for the model.
 - **What `prepareArtifact` injects:**
-  - The theme runtime: variables, a few zero-specificity classes, and `window.Artifact.color()` / `onThemeChange()`.
+  - Libraries first (e.g. a chart library), then the theme layer: variables, base type and zero-specificity components (`<prefix>-card`, `-btn`, `-table`, `-callout`, `-stat`, `-field`...), and `window.Artifact.color()` / `onThemeChange()`. Chart.js, when present, follows the theme.
   - A readability guard that switches theme when text is unreadable.
-  - A content security policy that allows only the page's own scripts, by hash.
+  - A content security policy before them that allows only the page's scripts, by hash of their normalized text.
 - **Storage:**
   - Revisions with conflict checks and idempotent tool calls.
   - Integrity checks on read.
@@ -638,7 +640,7 @@ a breaking change, so it can run in CI. Breaking changes include:
 
 ## Status
 
-Version 0.5. 197 tests pass, plus 58 server tests run again on the
+Version 0.5. 354 tests pass, including the server tests run again on the
 single-pass engine. They include end-to-end turns on mock models, Postgres
 and pgvector (PGlite), a Node HTTP server, React and Vue in jsdom, and
 axe-core checks.
@@ -647,7 +649,6 @@ axe-core checks.
 
 - **Built-in UIs for Vue and Svelte:** the built-in components are React only.
 - **A Redis run hub:** live replies are followed per process.
-- **A full script parser for artifacts:** the validator scans scripts by pattern, not with a scope-aware parser. Plug one in through `extraChecks` if you need it.
 
 ## Development
 
