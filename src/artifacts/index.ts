@@ -1,42 +1,47 @@
 export {
   validateArtifact,
-  tokenize,
+  parseArtifact,
+  fencedDocument,
+  formatDiagnostic,
+  loggableDiagnostic,
   BLOCKED_ELEMENTS,
   BLOCKED_GLOBALS,
+  MAX_NESTING_DEPTH,
   type ArtifactPolicy,
   type Diagnostic,
 } from "./validate.js";
 export {
   artifactRuntime,
+  dataFromPrepared,
   defaultArtifactTheme,
   prepareArtifact,
+  prepareTemplate,
   sourceFromPrepared,
+  templateIdFromRuntime,
+  templateRuntimeVersion,
   ArtifactValidationError,
   type ArtifactRuntime,
   type ArtifactTheme,
   type RuntimeOptions,
 } from "./runtime.js";
-export {
-  chartSchema,
-  chartTemplate,
-  dataFromTemplatePage,
-  defineArtifactTemplate,
-  jsonForScript,
-  renderTemplate,
-  DATA_SLOT,
-  type ArtifactTemplate,
-  type ChartData,
-} from "./templates.js";
+export { themeScript, themeStyle, type ThemeLayerOptions } from "./theme.js";
+export { chartSchema, chartTemplate, defineArtifactTemplate, type ArtifactTemplate, type ChartData } from "./templates.js";
 export {
   generateArtifact,
-  type ArtifactFormatAttempt,
+  ArtifactInputLimitError,
+  ArtifactOutputLimitError,
+  ArtifactTimeoutError,
+  type ArtifactAttempt,
+  type ArtifactKindName,
   type ArtifactModelCall,
   type ArtifactModelResponse,
   type ArtifactFailure,
   type GenerateArtifactOptions,
   type GenerateArtifactResult,
   type GeneratedArtifact,
+  type PreviousArtifact,
 } from "./generate.js";
+export { boundedPrompt, head, tail, isProviderContextLimit, TRUNCATED, type BoundedPromptOptions, type OptionalPromptData } from "./prompt.js";
 export {
   ArtifactConflictError,
   ArtifactNotFoundError,
@@ -53,21 +58,18 @@ export {
 export {
   artifactTools,
   artifactTurn,
-  DEFAULT_MAX_FAILED_ARTIFACT_CALLS,
+  plainArtifactName,
   serializeArtifactCall,
+  ARTIFACT_FAILURE_MESSAGES,
+  DEFAULT_MAX_FAILED_ARTIFACT_CALLS,
+  type ArtifactCall,
   type ArtifactToolContext,
+  type ArtifactToolFailure,
   type ArtifactToolOutput,
+  type ArtifactToolStore,
   type ArtifactToolsOptions,
   type ArtifactTurn,
 } from "./tools.js";
-export {
-  artifactRoutes,
-  viewerShellHtml,
-  VIEWER_SHELL_HEADERS,
-} from "./http.js";
-export {
-  extractFenced,
-  needsCalculation,
-  type ArtifactFormat,
-} from "./format.js";
-export { applyEdits, EDIT_BLOCK_FORMAT } from "./edits.js";
+export { artifactRoutes, viewerShellHtml, VIEWER_SHELL_HEADERS } from "./http.js";
+export { extractFenced, fencedBlocks, needsCalculation, unfencedText, wholeFence, type ArtifactFormat, type FencedBlock } from "./format.js";
+export { applyEdits, EDIT_BLOCK_FORMAT, type AppliedEdits } from "./edits.js";

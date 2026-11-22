@@ -7,7 +7,7 @@ import {
   artifactTools,
   artifactTurn,
   chartTemplate,
-  dataFromTemplatePage,
+  dataFromPrepared,
   serializeArtifactCall,
   generateArtifact,
   memoryArtifactStore,
@@ -15,7 +15,7 @@ import {
   postgresArtifactSchema,
   postgresArtifactStore,
   prepareArtifact,
-  renderTemplate,
+  prepareTemplate,
   sourceFromPrepared,
   validateArtifact,
   viewerShellHtml,
@@ -36,38 +36,27 @@ describe("validateArtifact", () => {
     expect(validateArtifact(good)).toEqual([]);
   });
 
-  it("finds structure, sandbox, network and theme problems", () => {
-    const bad = `<html><head><title></title></head><body>
-<iframe src="https://x.test"></iframe><img src="https://x.test/a.png" onerror="go()"><a href="https://x.test">x</a>
-<div><span></div>
+  it("finds sandbox, network and theme problems, with log-safe rules", () => {
+    const bad = page(`<iframe src="https://x.test"></iframe><img src="https://x.test/a.png" onerror="go()"><a href="https://x.test">x</a>
 <script>fetch('/api'); const top = 1; window.open('x'); var url = "fetch is fine in a string";</script>
 <script type="module">import('x')</script>
-<style>@import url(https://x.test/a.css); :root{--nl-bg:red} @media (prefers-color-scheme: dark){body{color:red}}</style>
-<p id="a"></p><p id="a">Text</p></body></html>`;
-    const rules = validateArtifact(bad).map((d) => d.message);
+<style>:root{--nl-bg:red} @media (prefers-color-scheme: dark){body{color:red}}</style>
+<p id="a"></p><p id="a">Text</p>`);
+    const rules = validateArtifact(bad).map((d) => d.rule);
     expect(rules).toEqual(
       expect.arrayContaining([
-        "Start with <!DOCTYPE html>",
-        "Give the page a non-empty <title>",
-        expect.stringContaining('meta name="viewport"'),
-        "<iframe> isn't allowed in a page",
-        expect.stringContaining("Inline event handlers (onerror)"),
-        expect.stringContaining(
-          'img src="https://x.test/a.png" points outside',
-        ),
-        expect.stringContaining('a href="https://x.test"'),
-        "<span> must be closed before </div>",
-        "Scripts may not use fetch",
-        "Scripts may not use open",
-        expect.stringContaining('<script type="module">'),
-        expect.stringContaining("@import"),
-        expect.stringContaining("--nl-* variables belong to the theme"),
-        expect.stringContaining("prefers-color-scheme"),
-        'The id "a" is used twice',
+        "unsupported-element:iframe",
+        "unsupported-attribute:on*",
+        "external-url",
+        "unsupported-js:fetch",
+        "unsupported-js:open",
+        "script-type",
+        "theme-token",
+        "theme-media",
+        "duplicate-id",
       ]),
     );
-    expect(rules).not.toContain("Scripts may not use top"); // a local declaration
-    expect(rules.join(" ")).not.toContain("fetch is fine");
+    expect(rules).not.toContain("unsupported-js:top"); // a local declaration
   });
 });
 
@@ -76,18 +65,22 @@ describe("prepareArtifact", () => {
 
   it("can host product-owned trusted CSS and script as exact runtime assets", () => {
     const trusted = artifactRuntime({
-      prefix: "ab",
-      namespace: "ab-artifact",
-      globalName: "ABArtifact",
-      css: ":root{--ab-brand:#123456}",
-      script: "window.ABArtifact={theme:'light'};",
+      prefix: "ex",
+      namespace: "example-artifact",
+      globalName: "ExampleArtifact",
+      css: ":root{--ex-brand:#123456}",
+      script: "window.ExampleArtifact={theme:'light'};",
       libraries: [{ name: "chart.js@4.5.1", code: "window.Chart={};" }],
     });
-    const prepared = prepareArtifact(good.replaceAll("nl-", "ab-"), trusted);
-    expect(prepared.html).toContain(":root{--ab-brand:#123456}");
-    expect(prepared.html).toContain("window.ABArtifact={theme:'light'};");
+    const prepared = prepareArtifact(good.replaceAll("nl-", "ex-"), trusted);
+    expect(prepared.html).toContain(":root{--ex-brand:#123456}");
+    expect(prepared.html).toContain("window.ExampleArtifact={theme:'light'};");
     expect(prepared.html).toContain("window.Chart={};");
-    expect(sourceFromPrepared(prepared.html, "ab")).toBe(good.replaceAll("nl-", "ab-"));
+    expect(prepared.runtimeVersion).toBe("chart.js@4.5.1/ex-html-v1");
+    const source = sourceFromPrepared(prepared.html, "ex");
+    expect(source).not.toContain("data-ex-runtime");
+    expect(source).toContain('class="ex-card"');
+    expect(prepareArtifact(source, trusted).html).toBe(prepared.html);
   });
 
   it("injects the theme runtime and a strict policy that allows only its own scripts, and can be undone", async () => {
@@ -100,28 +93,30 @@ describe("prepareArtifact", () => {
     expect(policy).toContain("connect-src 'none'");
     const hashes = policy.match(/'sha256-[^']+'/g)!;
     expect(hashes).toHaveLength(2); // the runtime and the page's script
-    expect(prepared.html).toContain("window.Artifact=");
-    expect(sourceFromPrepared(prepared.html)).toBe(good);
+    expect(prepared.html).toContain("window.Artifact");
+    expect(prepared.html).toContain(":where(.nl-card)");
+    expect(sourceFromPrepared(prepared.html)).not.toContain("window.Artifact =");
     expect(() =>
       prepareArtifact(page('<script>eval("1")</script><p>x</p>'), runtime),
-    ).toThrow("Scripts may not use eval");
+    ).toThrow("Unsupported JavaScript capability: eval");
   });
 
   it("renders the chart template from data, and reads the data back", () => {
-    const html = renderTemplate(chartTemplate, chartTemplate.sample);
-    expect(validateArtifact(html)).toEqual([]);
-    expect(dataFromTemplatePage(html)).toEqual(chartTemplate.sample);
+    const { html, runtimeVersion } = prepareTemplate(chartTemplate, chartTemplate.sample, runtime);
+    expect(runtimeVersion).toBe("template:chart@1/nl-html-v1");
+    expect(validateArtifact(sourceFromPrepared(html))).toEqual([]);
+    expect(dataFromPrepared(html)).toEqual(chartTemplate.sample);
     expect(() =>
-      renderTemplate(chartTemplate, {
+      prepareTemplate(chartTemplate, {
         ...chartTemplate.sample,
         series: [{ name: "x", values: [1] }],
-      }),
+      }, runtime),
     ).toThrow("one value per label");
-    const sneaky = renderTemplate(chartTemplate, {
+    const sneaky = prepareTemplate(chartTemplate, {
       ...chartTemplate.sample,
       title: "</script><script>alert(1)</script>",
-    });
-    expect(sneaky).not.toContain("</script><script>alert");
+    }, runtime);
+    expect(sneaky.html).not.toContain("</script><script>alert");
   });
 });
 
@@ -180,7 +175,7 @@ describe("generateArtifact", () => {
     });
     expect(result).toMatchObject({ ok: true, attempts: 2 });
     const repair = JSON.stringify(model.doGenerateCalls[1].prompt);
-    expect(repair).toContain("Scripts may not use fetch");
+    expect(repair).toContain("Unsupported JavaScript capability: fetch");
     expect(repair).toContain("invalidHtml");
     expect(JSON.stringify(model.doGenerateCalls[0].prompt)).toContain("recent");
   });
@@ -226,7 +221,7 @@ describe("generateArtifact", () => {
       request: "Build a program",
       format,
       previous: { formatId: "test", program: "base" },
-      formatPrompt: (data, attempt) => JSON.stringify({ data, attempt }),
+      prompt: (data, { attempt }) => JSON.stringify({ data, attempt }),
       callModel: async ({ prompt, attempt }) => {
         calls.push({ attempt, prompt });
         return {
@@ -234,8 +229,8 @@ describe("generateArtifact", () => {
           finishReason: "stop",
         };
       },
-      onFormatAttempt: ({ attempt, diagnostics }) => {
-        completed.push({ attempt, diagnostics });
+      onAttempt: ({ attempt, diagnostics }) => {
+        completed.push({ attempt, diagnostics: diagnostics.map((d) => d.message) });
       },
     });
 
@@ -556,7 +551,7 @@ describe("edit-block repairs", () => {
     expect(result.html).toContain('<p id="b">Two</p>');
     expect(result.html).toContain('<p id="a">Uno</p>');
     expect(result.problems).toEqual([
-      "Edit 3: its SEARCH text is not in invalidHtml; copy the lines exactly",
+      "Edit 3: its SEARCH text is not in invalidHtml; copy at most 200 lines exactly",
       "Edit 4: its SEARCH text matches more than one place; include more surrounding lines",
     ]);
   });

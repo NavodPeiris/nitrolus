@@ -3,6 +3,7 @@ import {
   createParser,
   generateSystemPrompt,
   mergeStatements,
+  tokenize,
   type Library,
   type LibraryJSONSchema,
   type LibrarySpec,
@@ -15,6 +16,9 @@ import {
   openuiRuntimeVersion,
   programFromDocument,
 } from "./document.js";
+import { MAX_RENDER_COST, renderCost, sourceCost, type RenderCostCatalog } from "./cost.js";
+
+export * from "./cost.js";
 
 export {
   isOpenUIRuntime,
@@ -127,19 +131,57 @@ export const DEFAULT_OPENUI_RULES = [
 
 const FORBIDDEN_STEPS = new Set(["OpenUrl", "ToAssistant", "Run"]);
 
-/** Built-in steps and functions are `{ k: 'Comp', name }` nodes in the
- * parsed tree, so a step named in a string doesn't count. */
-function forbiddenSteps(value: unknown, found = new Set<string>()) {
-  if (Array.isArray(value))
-    value.forEach((item) => forbiddenSteps(item, found));
-  else if (value && typeof value === "object") {
+/**
+ * Built-in steps and functions are `{ k: 'Comp', name }` nodes in the parsed
+ * tree, so a step named in a string doesn't count. The parser reuses one node
+ * wherever a statement is referenced, so the tree is a graph: each node is
+ * visited once, or `x2 = x1 + x1` chains would make the walk exponential.
+ */
+function forbiddenSteps(value: unknown, found = new Set<string>(), seen = new WeakSet<object>()) {
+  if (!value || typeof value !== "object" || seen.has(value)) return found;
+  seen.add(value);
+  if (Array.isArray(value)) value.forEach((item) => forbiddenSteps(item, found, seen));
+  else {
     const node = value as Record<string, unknown>;
-    if (node.k === "Comp" && FORBIDDEN_STEPS.has(String(node.name)))
-      found.add(String(node.name));
-    Object.values(node).forEach((child) => forbiddenSteps(child, found));
+    if (node.k === "Comp" && FORBIDDEN_STEPS.has(String(node.name))) found.add(String(node.name));
+    Object.values(node).forEach((child) => forbiddenSteps(child, found, seen));
   }
   return found;
 }
+
+/** Statements called like functions, e.g. `toneFor(r)`. The parser inlines
+ * the statement and keeps the arguments without an error, so the call
+ * renders as nothing. */
+function calledStatements(program: string, components: ReadonlySet<string>) {
+  const code = program.replace(/"(?:\\.|[^"\\])*"/g, '""');
+  const defined = new Set([...code.matchAll(/^[ \t]*([A-Za-z_]\w*)[ \t]*=/gm)].map((match) => match[1]));
+  const called = new Set<string>();
+  for (const [, name] of code.matchAll(/(?<![\w$@.])([A-Za-z_]\w*)\s*\(/g)) if (defined.has(name) && !components.has(name)) called.add(name);
+  return [...called];
+}
+
+/** Applies a patch of changed or new statements to a program. A patch too
+ * deep to parse is appended as is, so the check reports it for repair. */
+export function mergeProgram(program: string, patch: string) {
+  try {
+    return mergeStatements(program, patch);
+  } catch (error) {
+    if (error instanceof RangeError) return `${program}\n${patch}`;
+    throw error;
+  }
+}
+
+/** Whether two programs say the same thing: the same statements in the same
+ * order, token for token, so formatting doesn't count as a change but the
+ * text inside a string does. */
+export function sameProgram(a: string, b: string) {
+  const tokens = (program: string) => JSON.stringify(tokenize(mergeProgram(program, program)).map((token) => [token.t, token.v]));
+  return tokens(a) === tokens(b);
+}
+
+/** A revision or repair reply that left the program as it was. */
+export const OPENUI_NO_CHANGE =
+  "OpenUI no-change: Your reply changed no statement; output only the changed or new openui-lang statements that make the requested change";
 
 export interface OpenUIFormatOptions {
   spec: OpenUISpec;
@@ -160,6 +202,11 @@ export interface OpenUIFormatOptions {
   promptOptions?: Omit<SystemPromptOptions, "preamble" | "additionalRules">;
   /** Largest program. Default 64 KiB. */
   maxProgramBytes?: number;
+  /** Largest stored page (program and runtime). Default 1 MiB. */
+  maxPageBytes?: number;
+  /** Refuse programs too costly to render (`renderCost`), with your
+   * catalog's components and functions. Off unless given. */
+  cost?: RenderCostCatalog;
 }
 
 /**
@@ -195,39 +242,49 @@ export function openuiFormat(
       },
     });
 
-  function check(program: string): string[] {
-    if (options.validate) return options.validate(program).slice(0, 25);
+  const components = new Set(Object.keys(spec.components ?? {}));
+  const maxPageBytes = options.maxPageBytes ?? 1024 * 1024;
+  const tooCostly = `OpenUI too-costly: Rendering this would evaluate over ${MAX_RENDER_COST.toLocaleString("en-US")} expressions. Refer to each computed value instead of combining a statement with itself repeatedly, and keep @Each templates small, especially inside another @Each or over a long @Range`;
+
+  /** Problems that stop a program rendering as written, phrased for the
+   * model to fix. Each starts with `OpenUI <code>` so logs keep the code. */
+  function catalogProblems(program: string): string[] {
     if (!program.trim()) return ["OpenUI empty: Return an openui-lang program"];
-    if (Buffer.byteLength(program) > maxBytes)
-      return [
-        `OpenUI too-large: Keep the program under ${Math.round(maxBytes / 1024)} KiB`,
-      ];
-    const result = parser.parse(program);
+    if (Buffer.byteLength(program) > maxBytes) return [`OpenUI too-large: The program exceeds ${Math.round(maxBytes / 1024)} KiB; make it smaller`];
+    // Before parsing: the parser expands state initial values itself.
+    if (options.cost && sourceCost(program) > MAX_RENDER_COST) return [tooCostly];
+    let result: ReturnType<typeof parser.parse>;
+    try {
+      result = parser.parse(program);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      return ["OpenUI too-deep: Expressions nest too deeply to parse; flatten them into separate statements"];
+    }
     const problems = result.meta.errors
       .filter((error) => error.severity !== "warning")
-      .map(
-        (error) =>
-          `OpenUI ${error.code}: ${error.statementId ? `${error.statementId}: ` : ""}${error.message}`,
-      );
-    if (!result.root)
-      problems.push(
-        `OpenUI no-root: Define root = ${spec.root}(...) as the first statement`,
-      );
-    const unresolved =
-      (result.meta as { unresolved?: string[] }).unresolved ?? [];
-    if (unresolved.length)
-      problems.push(
-        `OpenUI unresolved: Define every name you use; missing: ${unresolved.join(", ")}`,
-      );
+      .map((error) => `OpenUI ${error.code}: ${error.statementId ? `${error.statementId}: ` : ""}${error.message}`);
+    if (!result.root) problems.push(`OpenUI no-root: Define root = ${spec.root}(...) as the first statement`);
+    const unresolved = (result.meta as { unresolved?: string[] }).unresolved ?? [];
+    if (unresolved.length) problems.push(`OpenUI unresolved: Define every referenced name; missing: ${unresolved.join(", ")}`);
     if (result.queryStatements.length || result.mutationStatements.length)
+      problems.push("OpenUI forbidden: Query and Mutation are not available; use literal data");
+    const called = calledStatements(program, components);
+    if (called.length)
       problems.push(
-        "OpenUI forbidden: Query and Mutation cannot be used; the page runs offline",
+        `OpenUI called-statement: ${called.join(", ")} ${called.length > 1 ? "are" : "is a"} value${called.length > 1 ? "s" : ""}, not ${called.length > 1 ? "functions" : "a function"}; write the per-item value inline in the @Each template instead of calling it`,
       );
+    if (options.cost && renderCost(result, options.cost) > MAX_RENDER_COST) problems.push(tooCostly);
     const steps = forbiddenSteps(result.root);
-    if (steps.size)
-      problems.push(
-        `OpenUI forbidden: ${[...steps].map((step) => `@${step}`).join(", ")} cannot be used; buttons only use @Set and @Reset`,
-      );
+    if (steps.size) problems.push(`OpenUI forbidden: ${[...steps].map((step) => `@${step}`).join(", ")} cannot be used; buttons only use @Set and @Reset`);
+    return problems;
+  }
+
+  function check(program: string, context: { previous?: string; title?: string } = {}): string[] {
+    const problems = options.validate ? options.validate(program) : catalogProblems(program);
+    // A revision or repair must change a statement, not just reformat or repeat it.
+    if (context.previous !== undefined && sameProgram(program, context.previous)) problems.unshift(OPENUI_NO_CHANGE);
+    if (!problems.length && Buffer.byteLength(openuiDocument(program, context.title ?? "", runtime)) > maxPageBytes)
+      problems.push(`OpenUI too-large: The saved page exceeds ${Math.round(maxPageBytes / 1024)} KiB; shorten the program, especially long text and data`);
     return problems.slice(0, 25);
   }
 
@@ -235,8 +292,8 @@ export function openuiFormat(
     id: spec.runtime,
     spec,
     instructions,
-    extract: options.extract ?? ((reply) => extractFenced(reply)),
-    merge: options.merge ?? ((base, patch) => mergeStatements(base, patch)),
+    extract: options.extract ?? ((reply) => extractFenced(reply, ["openui", "openui-lang"])),
+    merge: options.merge ?? mergeProgram,
     check,
     toDocument: (program, { title }) => ({
       html: openuiDocument(program, title, runtime),

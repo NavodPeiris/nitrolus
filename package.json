@@ -66,6 +66,10 @@
       "types": "./dist/openui/index.d.ts",
       "default": "./dist/openui/index.js"
     },
+    "./openui/cost": {
+      "types": "./dist/openui/cost.d.ts",
+      "default": "./dist/openui/cost.js"
+    },
     "./openui/react": {
       "types": "./dist/openui/react.d.ts",
       "default": "./dist/openui/react.js"
@@ -117,7 +121,10 @@
   },
   "dependencies": {
     "@ai-sdk/provider": "^4.0.35",
-    "handlebars": "4.7.9"
+    "@csstools/css-tokenizer": "4.0.2",
+    "acorn": "8.18.0",
+    "handlebars": "4.7.9",
+    "parse5": "8.0.1"
   },
   "peerDependencies": {
     "@openuidev/lang-core": ">=1.1.0",

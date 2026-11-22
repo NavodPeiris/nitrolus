@@ -1,55 +1,27 @@
 import * as z from 'zod';
 
-/** A reviewed page the model fills with data instead of writing HTML. */
+/**
+ * A reviewed page the model fills with data instead of writing HTML. The
+ * page reads its data from `<script type="application/json"
+ * id="<prefix>-data">`, which `prepareTemplate` appends to its body, and
+ * builds its content with DOM methods, so no generated markup or script is
+ * ever run. It is written for one runtime prefix (its classes and data id).
+ */
 export interface ArtifactTemplate<DATA = unknown> {
   id: string;
+  /** Bump when the page or schema changes incompatibly; saved revisions keep theirs. */
   version: number;
   /** When to use it, for the model choosing a template. */
   purpose: string;
-  /** How to fill it well. */
+  /** How to fill it well, beyond what the schema says. */
   guidance: string;
   schema: z.ZodType<DATA>;
-  /** The page. It reads its data from `<script type="application/json"
-   * id="artifact-data">`, which `renderTemplate` fills. */
   html: string;
   /** Example data, for previews and tests. */
   sample: DATA;
 }
 
-export function defineArtifactTemplate<DATA>(template: ArtifactTemplate<DATA>): ArtifactTemplate<DATA> {
-  if (!template.html.includes(DATA_SLOT)) throw new Error(`Template ${template.id} needs the data slot ${DATA_SLOT}`);
-  return template;
-}
-
-/** Where the data goes in a template's HTML. */
-export const DATA_SLOT = '<script type="application/json" id="artifact-data"></script>';
-
-/** JSON that's safe inside a `<script>` element. */
-const LINE_SEPARATOR = new RegExp(String.fromCharCode(0x2028), 'g');
-const PARAGRAPH_SEPARATOR = new RegExp(String.fromCharCode(0x2029), 'g');
-
-export const jsonForScript = (value: unknown) =>
-  JSON.stringify(value)
-    .replace(/</g, BACKSLASH + 'u003c')
-    .replace(/>/g, BACKSLASH + 'u003e')
-    .replace(/&/g, BACKSLASH + 'u0026')
-    .replace(LINE_SEPARATOR, BACKSLASH + 'u2028')
-    .replace(PARAGRAPH_SEPARATOR, BACKSLASH + 'u2029');
-
-/** One backslash, spelled so no tool rewrites it. */
-const BACKSLASH = String.fromCharCode(92);
-
-/** The template's page with `data` in its slot. Checks the data first. */
-export function renderTemplate<DATA>(template: ArtifactTemplate<DATA>, data: unknown): string {
-  const parsed = template.schema.parse(data);
-  return template.html.replace(DATA_SLOT, `<script type="application/json" id="artifact-data">${jsonForScript(parsed)}</script>`);
-}
-
-/** The data from a rendered template page. */
-export function dataFromTemplatePage(html: string): unknown {
-  const match = /<script type="application\/json" id="artifact-data">([\s\S]*?)<\/script>/.exec(html);
-  return match ? JSON.parse(match[1]) : undefined;
-}
+export const defineArtifactTemplate = <DATA>(template: ArtifactTemplate<DATA>): ArtifactTemplate<DATA> => template;
 
 const label = z.string().min(1).max(40);
 
@@ -77,7 +49,7 @@ export const chartSchema = z
 export type ChartData = z.infer<typeof chartSchema>;
 
 const chartScript = `(function(){
-var d=JSON.parse(document.getElementById('artifact-data').textContent),A=window.Artifact,NS='http://www.w3.org/2000/svg';
+var d=JSON.parse(document.getElementById('nl-data').textContent),A=window.Artifact,NS='http://www.w3.org/2000/svg';
 function el(n,a,p){var e=document.createElementNS(NS,n);for(var k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
 function h(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 var root=document.getElementById('chart');
@@ -111,7 +83,6 @@ export const chartTemplate = defineArtifactTemplate<ChartData>({
   sample: { title: 'Minutes studied', kind: 'bar', labels: ['Mon', 'Tue', 'Wed'], series: [{ name: 'Minutes', values: [30, 45, 20] }], takeaway: 'Tuesday was your best day.' },
   html: `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chart</title>
-${DATA_SLOT}
 </head><body><main class="nl-stack">
 <h1 id="title" class="nl-title">Chart</h1><p id="takeaway" class="nl-muted"></p>
 <div id="chart" class="nl-card nl-stack"></div>

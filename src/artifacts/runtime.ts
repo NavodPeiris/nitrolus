@@ -1,13 +1,10 @@
 import { createHash } from 'node:crypto';
-import { validateArtifact, type ArtifactPolicy, type Diagnostic } from './validate.js';
+import { defaultTreeAdapter, parse, parseFragment, serialize, type DefaultTreeAdapterTypes as Tree } from 'parse5';
+import { themeScript, themeStyle, type ArtifactTheme } from './theme.js';
+import { ArtifactValidationError, elements, parseArtifact, textOf, type ArtifactPolicy } from './validate.js';
+import type { ArtifactTemplate } from './templates.js';
 
-/** Theme values by token name (without the prefix), per mode. */
-export interface ArtifactTheme {
-  light: Record<string, string>;
-  dark: Record<string, string>;
-  /** The same in both modes: fonts, radius. */
-  shared?: Record<string, string>;
-}
+export { ArtifactValidationError, type ArtifactTheme };
 
 /** A neutral theme. Pass your design system's values instead. */
 export const defaultArtifactTheme: ArtifactTheme = {
@@ -21,16 +18,15 @@ export const defaultArtifactTheme: ArtifactTheme = {
     accent: '#60a5fa', 'accent-text': '#0b1220', focus: '#1d4ed8', positive: '#4ade80', negative: '#f87171', warning: '#fbbf24',
     'chart-1': '#60a5fa', 'chart-2': '#4ade80', 'chart-3': '#fbbf24', 'chart-4': '#c084fc', 'chart-5': '#22d3ee', 'chart-6': '#fb7185',
   },
-  shared: { font: 'system-ui, sans-serif', mono: 'ui-monospace, Menlo, monospace', radius: '12px' },
 };
 
 export interface RuntimeOptions {
-  /** Prefix of the theme variables and classes. Default `nl`. */
+  /** Prefix of the theme variables, classes and runtime attributes. Default `nl`. */
   prefix?: string;
   theme?: ArtifactTheme;
-  /** Product-owned trusted CSS. Replaces the neutral runtime stylesheet. */
+  /** Product-owned trusted CSS. Replaces the runtime stylesheet. */
   css?: string;
-  /** Product-owned trusted script. Replaces the neutral runtime script. */
+  /** Product-owned trusted script. Replaces the runtime script. */
   script?: string;
   /** The page's script API name: `window.<globalName>`. Default `Artifact`. */
   globalName?: string;
@@ -40,141 +36,156 @@ export interface RuntimeOptions {
   /** Library code to load before the page's scripts (e.g. a chart
    * library's UMD bundle), named for the runtime version. */
   libraries?: { name: string; code: string }[];
-  /** Readability guard: flip the theme when too much text fails contrast.
-   * Default on. */
-  readabilityGuard?: boolean;
+  /** The theme layer's version, recorded with each revision so viewers know
+   * what a page expects. Default `<prefix>-html-v1`. */
+  htmlVersion?: string;
+  /** Largest prepared page, runtime included. Default 1 MiB. */
+  maxPreparedBytes?: number;
 }
-
-const css = (prefix: string, theme: ArtifactTheme) => {
-  const vars = (values: Record<string, string>) => Object.entries(values).map(([k, v]) => `--${prefix}-${k}:${v};`).join('');
-  const p = prefix;
-  return [
-    `:root{${vars(theme.shared ?? {})}${vars(theme.light)}color-scheme:light}`,
-    `:root[data-theme=dark]{${vars(theme.dark)}color-scheme:dark}`,
-    `html,body{background:var(--${p}-bg);color:var(--${p}-text);font-family:var(--${p}-font);margin:0}`,
-    `body{padding:16px;line-height:1.5}`,
-    `:where(.${p}-card){background:var(--${p}-surface);border:1px solid var(--${p}-border);border-radius:var(--${p}-radius);padding:16px}`,
-    `:where(.${p}-stack){display:flex;flex-direction:column;gap:12px}`,
-    `:where(.${p}-row){display:flex;flex-wrap:wrap;gap:12px;align-items:center}`,
-    `:where(.${p}-grid){display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}`,
-    `:where(.${p}-title){font-size:1.4em;font-weight:650;margin:0}`,
-    `:where(.${p}-muted){color:var(--${p}-muted)}`,
-    `:where(.${p}-kpi){font-size:1.8em;font-weight:650;font-variant-numeric:tabular-nums}`,
-    `:where(.${p}-badge){display:inline-block;padding:2px 8px;border-radius:999px;background:var(--${p}-surface-2);font-size:.85em}`,
-    `:where(.${p}-button){font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--${p}-border);background:var(--${p}-surface);color:var(--${p}-text);cursor:pointer}`,
-    `:where(.${p}-button-primary){background:var(--${p}-accent);border-color:var(--${p}-accent);color:var(--${p}-accent-text)}`,
-    `:where(.${p}-table){width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}`,
-    `:where(.${p}-table) :where(th,td){text-align:left;padding:6px 8px;border-bottom:1px solid var(--${p}-border)}`,
-    `:where(.${p}-positive){color:var(--${p}-positive)}:where(.${p}-negative){color:var(--${p}-negative)}`,
-    `:where(a){color:var(--${p}-accent)}:where(:focus-visible){outline:2px solid var(--${p}-focus);outline-offset:2px}`,
-  ].join('\n');
-};
-
-/** The theme runtime script, as source. Runs before the page's scripts. */
-const script = (prefix: string, globalName: string, namespace: string, guard: boolean) => `(function(){
-var root=document.documentElement,listeners=[],locked=false;
-var m=/${namespace}-theme-(light|dark)/.exec(window.name||'');
-root.dataset.theme=m?m[1]:'light';
-function set(t){if(locked||(t!=='light'&&t!=='dark')||t===root.dataset.theme)return;root.dataset.theme=t;listeners.forEach(function(f){try{f(t)}catch(e){}});}
-function report(){try{window.parent.postMessage({type:'${namespace}:theme-state',theme:root.dataset.theme,locked:locked},'*')}catch(e){}}
-window.${globalName}={get theme(){return root.dataset.theme},color:function(n){return getComputedStyle(root).getPropertyValue('--${prefix}-'+n).trim()},onThemeChange:function(f){listeners.push(f);return function(){listeners=listeners.filter(function(x){return x!==f})}}};
-window.addEventListener('message',function(e){if(e.source===window.parent&&e.data&&e.data.type==='${namespace}:theme'){set(e.data.theme);report()}});
-${
-  guard
-    ? `function rgb(c){var x=/rgba?\\(([^)]+)\\)/.exec(c);if(!x)return null;var v=x[1].split(',').map(parseFloat);return v.length>3&&v[3]===0?null:v}
-function lum(v){var a=v.slice(0,3).map(function(c){c/=255;return c<=0.03928?c/12.92:Math.pow((c+0.055)/1.055,2.4)});return 0.2126*a[0]+0.7152*a[1]+0.0722*a[2]}
-function bg(el){for(;el;el=el.parentElement){var b=rgb(getComputedStyle(el).backgroundColor);if(b)return b}return rgb(getComputedStyle(root).backgroundColor)||[255,255,255]}
-function failing(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n,seen=0,bad=0;while((n=w.nextNode())&&seen<80){if(!n.textContent.trim())continue;var el=n.parentElement;if(!el||!el.offsetParent&&el!==document.body)continue;seen++;var f=rgb(getComputedStyle(el).color),b=bg(el);if(!f)continue;var l1=lum(f),l2=lum(b),r=(Math.max(l1,l2)+0.05)/(Math.min(l1,l2)+0.05);if(r<3)bad++}return seen?bad/seen:0}
-function check(){if(failing()<=0.2)return report();var before=root.dataset.theme;root.dataset.theme=before==='dark'?'light':'dark';if(failing()<=0.2){locked=true;listeners.forEach(function(f){try{f(root.dataset.theme)}catch(e){}})}else root.dataset.theme=before;report()}
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(check,0)});else setTimeout(check,0);`
-    : `if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',report);else report();`
-}
-})();`;
 
 export interface ArtifactRuntime {
   prefix: string;
   namespace: string;
   globalName: string;
-  /** Recorded with each revision, so viewers know what a page expects. */
+  /** The theme layer's version (`htmlVersion`). */
+  htmlVersion: string;
+  /** Recorded with each free-form revision: the libraries and the theme layer. */
   version: string;
+  /** The id of a template page's data element. */
+  dataId: string;
   css: string;
   script: string;
   libraries: { name: string; code: string }[];
+  maxPreparedBytes: number;
   policy: ArtifactPolicy;
 }
 
-/** The runtime injected into every page: theme variables and classes,
+/** The runtime injected into every page: theme variables and components,
  * the theme API, libraries, and the content security policy. */
 export function artifactRuntime(options: RuntimeOptions & { policy?: ArtifactPolicy } = {}): ArtifactRuntime {
   const prefix = options.prefix ?? 'nl';
   const namespace = options.namespace ?? 'nitrolus-artifact';
   const globalName = options.globalName ?? 'Artifact';
-  const libraries = options.libraries ?? [];
+  const libraries = (options.libraries ?? []).map((library) => ({
+    ...library,
+    // A source map comment would make the browser fetch the map.
+    code: library.code.replace(/\/\/# sourceMappingURL=.*$/gm, ''),
+  }));
+  const htmlVersion = options.htmlVersion ?? `${prefix}-html-v1`;
+  const layer = { prefix, globalName, namespace, theme: options.theme ?? defaultArtifactTheme };
   return {
     prefix,
     namespace,
     globalName,
-    version: [...libraries.map((l) => l.name), `${prefix}-html-v1`].join('/'),
-    css: options.css ?? css(prefix, options.theme ?? defaultArtifactTheme),
-    script: options.script ?? script(prefix, globalName, namespace, options.readabilityGuard ?? true),
+    htmlVersion,
+    version: [...libraries.map((l) => l.name), htmlVersion].join('/'),
+    dataId: `${prefix}-data`,
+    css: options.css ?? themeStyle(layer),
+    script: options.script ?? themeScript(layer),
     libraries,
+    maxPreparedBytes: options.maxPreparedBytes ?? 1024 * 1024,
     policy: { ...options.policy, prefix },
   };
 }
 
-const sha256 = (text: string) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
-const escapeAttr = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('base64');
 
-export class ArtifactValidationError extends Error {
-  constructor(readonly diagnostics: Diagnostic[]) {
-    super(`The page has ${diagnostics.length} problem(s): ${diagnostics.map((d) => d.message).join('; ')}`);
-  }
+/** JSON that cannot end its <script> element or be read as HTML. */
+const UNSAFE_IN_SCRIPT = new RegExp(`[<>&${String.fromCharCode(0x2028, 0x2029)}]`, 'g');
+const scriptSafeJson = (data: unknown) =>
+  JSON.stringify(data).replace(UNSAFE_IN_SCRIPT, (char) => `${String.fromCharCode(92)}u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
+/**
+ * Injects the runtime at the start of `<head>` (the libraries, the theme
+ * stylesheet, the theme script), then a content security policy before them
+ * that allows only the page's own scripts by hash (the hashes cover the
+ * normalized script text, so neither unsafe-inline nor unsafe-eval is
+ * needed), inline styles and inline images: no network, frames, forms or
+ * workers.
+ */
+function injectRuntime(doc: Tree.Document, runtime: ArtifactRuntime) {
+  const head = elements(doc).find((node) => node.tagName === 'head');
+  if (!head) throw new Error('The page has no head');
+  const marker = `data-${runtime.prefix}-runtime`;
+  const markup = [
+    `<script ${marker}>${runtime.script}</script>`,
+    `<style ${marker}>${runtime.css}</style>`,
+    ...[...runtime.libraries].reverse().map((library) => `<script ${marker}>${library.code}</script>`),
+  ];
+  // Each is inserted first: the libraries end up first, in order, then the
+  // theme stylesheet and the theme script, which themes them.
+  for (const item of markup) defaultTreeAdapter.insertBefore(head, parseFragment(item).childNodes[0], head.childNodes[0]);
+  const hashes = elements(doc)
+    .filter((node) => node.tagName === 'script')
+    .map((node) => `'sha256-${sha256(textOf(node))}'`);
+  const csp = `default-src 'none'; script-src ${hashes.join(' ')}; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; font-src 'none'`;
+  const policy = parseFragment(`<meta data-${runtime.prefix}-policy http-equiv="Content-Security-Policy" content="${csp}">`).childNodes[0];
+  defaultTreeAdapter.insertBefore(head, policy, head.childNodes[0]);
+  const html = serialize(doc);
+  const bytes = Buffer.byteLength(html);
+  if (bytes > runtime.maxPreparedBytes)
+    throw new ArtifactValidationError([{ rule: 'prepared-too-large', message: `Prepared HTML exceeds ${Math.round(runtime.maxPreparedBytes / 1024)} KiB` }]);
+  return { html, bytes, contentHash: createHash('sha256').update(html).digest('hex') };
 }
 
 /**
- * Checks a page and makes it safe to show: injects the runtime at the start
- * of `<head>`, then a content security policy that allows only the page's
- * own inline scripts (by hash), inline styles and inline images: no
- * network, frames, forms or workers. Throws `ArtifactValidationError` with
- * diagnostics the model can fix.
+ * Checks a generated page (`parseArtifact`) and makes it safe to show: the
+ * normalized document with the runtime and its content security policy.
+ * Throws `ArtifactValidationError` with diagnostics the model can fix.
  */
-export function prepareArtifact(source: string, runtime: ArtifactRuntime, { maxPreparedBytes = 1024 * 1024 } = {}) {
-  const diagnostics = validateArtifact(source, runtime.policy);
-  if (diagnostics.length) throw new ArtifactValidationError(diagnostics);
-  const marker = `data-${runtime.prefix}-runtime`;
-  const injected = [
-    `<script ${marker}>${runtime.script}</script>`,
-    `<style ${marker}>${runtime.css}</style>`,
-    ...runtime.libraries.map((library) => `<script ${marker} data-library="${escapeAttr(library.name)}">${library.code}</script>`),
-  ];
-  const scripts = [runtime.script, ...runtime.libraries.map((l) => l.code)];
-  for (const match of source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) scripts.push(match[1]);
-  const policy = [
-    "default-src 'none'",
-    `script-src ${[...new Set(scripts.map(sha256))].join(' ')}`,
-    "style-src 'unsafe-inline'",
-    'img-src data:',
-    "connect-src 'none'",
-    "frame-src 'none'",
-    "worker-src 'none'",
-    "object-src 'none'",
-    "base-uri 'none'",
-    "form-action 'none'",
-    "font-src 'none'",
-  ].join('; ');
-  const meta = `<meta data-${runtime.prefix}-policy http-equiv="Content-Security-Policy" content="${escapeAttr(policy)}">`;
-  const html = source.replace(/<head\b[^>]*>/i, (head) => `${head}${injected.join('')}${meta}`);
-  const bytes = new TextEncoder().encode(html).length;
-  if (bytes > maxPreparedBytes)
-    throw new ArtifactValidationError([{ rule: 'size', message: `With its runtime the page is ${Math.round(bytes / 1024)} KiB; the limit is ${Math.round(maxPreparedBytes / 1024)} KiB` }]);
-  return { html, runtimeVersion: runtime.version, bytes, contentHash: createHash('sha256').update(html).digest('hex') };
+export function prepareArtifact(source: string, runtime: ArtifactRuntime) {
+  const { document, diagnostics } = parseArtifact(source, runtime.policy);
+  if (!document) throw new ArtifactValidationError(diagnostics);
+  return { ...injectRuntime(document, runtime), runtimeVersion: runtime.version };
 }
 
-/** The page as the model wrote it, without the injected runtime: what a
- * revision request starts from. */
+/** The runtime version of a page rendered from `template`. */
+export const templateRuntimeVersion = (template: Pick<ArtifactTemplate, 'id' | 'version'>, runtime: ArtifactRuntime) =>
+  `template:${template.id}@${template.version}/${runtime.htmlVersion}`;
+
+/** The id of the template a saved revision was rendered from, if any, even
+ * when that template has since been removed. */
+export const templateIdFromRuntime = (runtimeVersion: string) => /^template:([a-z][a-z0-9-]*)@(\d+)\//.exec(runtimeVersion)?.[1];
+
+/**
+ * A reviewed template rendered with data checked against its schema. The
+ * template is your code and is held to the generated-page rules by its
+ * tests, not per request; the data is only ever JSON inside a non-executing
+ * data element (`#<prefix>-data`) at the end of the body.
+ */
+export function prepareTemplate<DATA>(template: ArtifactTemplate<DATA>, data: unknown, runtime: ArtifactRuntime) {
+  const parsed = template.schema.parse(data);
+  const doc = parse(template.html);
+  const body = elements(doc).find((node) => node.tagName === 'body');
+  if (!body) throw new Error(`Template ${template.id} needs a body`);
+  const block = parseFragment(`<script type="application/json" id="${runtime.dataId}">${scriptSafeJson(parsed)}</script>`).childNodes[0];
+  defaultTreeAdapter.appendChild(body, block);
+  return { ...injectRuntime(doc, runtime), runtimeVersion: templateRuntimeVersion(template, runtime), data: parsed };
+}
+
+const isTemplateData = (node: Tree.Element, dataId: string) =>
+  node.tagName === 'script' &&
+  node.attrs.some((attr) => attr.name === 'type' && attr.value === 'application/json') &&
+  node.attrs.some((attr) => attr.name === 'id' && attr.value === dataId);
+
+/** The data a template revision was rendered with, or undefined for a
+ * free-form page. */
+export function dataFromPrepared(html: string, prefix = 'nl'): unknown {
+  const block = elements(parse(html)).find((node) => isTemplateData(node, `${prefix}-data`));
+  if (!block) return undefined;
+  try {
+    return JSON.parse(textOf(block));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The page as the model wrote it, without the injected runtime, policy or
+ * template data: what a revision request starts from. */
 export function sourceFromPrepared(html: string, prefix = 'nl'): string {
-  return html
-    .replace(new RegExp(`<script data-${prefix}-runtime[^>]*>[\\s\\S]*?</script>`, 'g'), '')
-    .replace(new RegExp(`<style data-${prefix}-runtime[^>]*>[\\s\\S]*?</style>`, 'g'), '')
-    .replace(new RegExp(`<meta data-${prefix}-policy[^>]*>`, 'g'), '');
+  const doc = parse(html);
+  for (const node of elements(doc))
+    if (node.attrs.some((attr) => attr.name === `data-${prefix}-runtime` || attr.name === `data-${prefix}-policy`) || isTemplateData(node, `${prefix}-data`))
+      defaultTreeAdapter.detachNode(node);
+  return serialize(doc);
 }
