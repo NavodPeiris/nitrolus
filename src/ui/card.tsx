@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { KitIcon, KitLink, usePart, useUiKit, type IconComponent } from './kit.js';
 
 /** A chip's color: what it says about the content, e.g. green for done or
@@ -262,4 +262,154 @@ export function StageReferenceCard({
       </button>
     </Card>
   );
+}
+
+/**
+ * One recommended piece of content as a compact card: the cover (or the
+ * kind's icon) on the left, the title with its kind and facts beside it, and
+ * an arrow; the whole card opens it. What would make it tall (why it was
+ * picked, a description) waits behind a "?" button, so a list stays
+ * scannable.
+ */
+export function ResourceCard({
+  title,
+  href,
+  kind,
+  context,
+  description,
+  facts,
+  reason,
+  reasonLabel = 'Why this',
+  detailsLabel = 'Details',
+  imageUrl,
+  play = false,
+  coverBadge,
+  completedLabel,
+  footer,
+  topics,
+  topicsLabel = 'Topics',
+  inset,
+  frame,
+  compactHeader = false,
+}: {
+  title: string;
+  href: string;
+  /** What kind of content it is: its label and icon. */
+  kind: { label: string; icon: IconComponent };
+  /** Where it lives, e.g. the course a lesson is in. */
+  context?: string;
+  description?: string;
+  /** More chips after the kind (difficulty, duration...). */
+  facts?: ReactNode;
+  /** Why it was picked. A string's " · "-separated parts read as points. */
+  reason?: ReactNode;
+  reasonLabel?: string;
+  detailsLabel?: string;
+  imageUrl?: string;
+  /** A play button over the cover: the content is a video. */
+  play?: boolean;
+  /** A label on the cover, e.g. its length ("5:00"). */
+  coverBadge?: string;
+  /** Shown as a success chip when set, e.g. "Completed". */
+  completedLabel?: string;
+  /** Under everything, e.g. progress. */
+  footer?: ReactNode;
+  /** What it covers, as tags under a divider (when there's no reason). */
+  topics?: string[];
+  topicsLabel?: string;
+  inset?: boolean;
+  frame?: boolean;
+  /** Facts beside the title, without the leading cover or icon. */
+  compactHeader?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const detailsId = useId();
+  const hasDetails = !!reason || !!description;
+  const shownTopics = reason ? undefined : topics;
+  const factsRow = (withContext: boolean) => (
+    <div className="nl-resource-facts">
+      <Chip tone="accent" icon={kind.icon}>
+        {kind.label}
+      </Chip>
+      {completedLabel && (
+        <Chip tone="success" icon={DoneIcon}>
+          {completedLabel}
+        </Chip>
+      )}
+      {facts}
+      {withContext && context && <span className="nl-resource-context">{context}</span>}
+    </div>
+  );
+  const inlineReason = typeof reason === 'string' && !reason.includes(' · ');
+  return (
+    <Card linked inset={inset} frame={frame}>
+      <div className="nl-resource-main">
+        {!compactHeader &&
+          (imageUrl ? (
+            <CardImage src={imageUrl} play={play} badge={coverBadge} />
+          ) : (
+            <span className="nl-resource-tile">
+              <IconTile tone="accent" icon={kind.icon} />
+            </span>
+          ))}
+        <div className="nl-resource-text">
+          {compactHeader ? (
+            <div className="nl-resource-compact">
+              <CardTitle href={href}>{title}</CardTitle>
+              {factsRow(false)}
+            </div>
+          ) : (
+            <>
+              <CardTitle href={href}>{title}</CardTitle>
+              {factsRow(true)}
+            </>
+          )}
+          {compactHeader && context && <span className="nl-resource-context">{context}</span>}
+        </div>
+        <div className="nl-resource-actions">
+          {hasDetails && (
+            <button
+              type="button"
+              aria-label={reason ? reasonLabel : detailsLabel}
+              title={reason ? reasonLabel : detailsLabel}
+              aria-expanded={open}
+              aria-controls={detailsId}
+              onClick={() => setOpen((value) => !value)}
+              className="nl-resource-toggle nl-card-raised"
+            >
+              <KitIcon name="question" className="nl-resource-toggle-icon" />
+            </button>
+          )}
+          <KitIcon name="chevron-right" className="nl-resource-arrow" />
+        </div>
+      </div>
+      {hasDetails && open && (
+        <div id={detailsId} className="nl-resource-details">
+          {description && <p>{description}</p>}
+          {reason && (
+            <div>
+              <span className="nl-resource-reason-label">{reasonLabel}</span>
+              {inlineReason ? (
+                <> · {reason}</>
+              ) : (
+                <div className="nl-resource-reason">
+                  {typeof reason === 'string' ? <CardPoints points={reason.split(' · ').filter(Boolean)} /> : reason}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {!!shownTopics?.length && (
+        <CardSection label={topicsLabel}>
+          <TopicChips topics={shownTopics} />
+        </CardSection>
+      )}
+      {footer}
+    </Card>
+  );
+}
+
+function DoneIcon({ className }: { className?: string }) {
+  return <KitIcon name="check" className={className} />;
 }

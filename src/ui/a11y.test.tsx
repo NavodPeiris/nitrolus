@@ -25,6 +25,7 @@ import {
   CardHeader,
   CardTitle,
   MultiChoiceQuestion,
+  ResourceCard,
   ResultTable,
   SingleChoiceQuestion,
   StageReferenceCard,
@@ -98,6 +99,18 @@ const cases: [string, ReactElement][] = [
         <CardTitle href="https://example.com/joins">Joins</CardTitle>
       </CardBody>
     </Card>,
+  ],
+  [
+    'ResourceCard',
+    <ResourceCard
+      title="Joins"
+      href="https://example.com/joins"
+      kind={{ label: 'Lesson', icon: Dot }}
+      context="SQL basics"
+      reason="Covers outer joins · Short"
+      completedLabel="Completed"
+      topics={['joins']}
+    />,
   ],
   ['StageReferenceCard', <StageReferenceCard icon={Dot} tone="info" title="Walkthrough" detail="5 steps" isOpen={false} onOpen={() => undefined} />],
   [

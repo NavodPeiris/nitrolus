@@ -4,7 +4,7 @@ import { createContext, useContext, type ComponentType, type ReactNode } from 'r
 export type IconComponent = ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
 
 /** The icons the chat components draw. Each has a plain default. */
-export type IconName = 'chevron-down' | 'chevron-right' | 'copy' | 'check' | 'play' | 'list' | 'close' | 'table';
+export type IconName = 'chevron-down' | 'chevron-right' | 'copy' | 'check' | 'play' | 'list' | 'close' | 'table' | 'question';
 
 /**
  * What an app injects into the chat components: its own link (a router's,
@@ -115,6 +115,12 @@ const DEFAULT_ICONS: Record<IconName, IconComponent> = {
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />
       <path d="M3 10h18M9 4v16" />
+    </>,
+  ),
+  question: svg(
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01" />
     </>,
   ),
 };

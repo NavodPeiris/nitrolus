@@ -50,6 +50,7 @@ export {
   Chips,
   IconTile,
   LevelChip,
+  ResourceCard,
   StageReferenceCard,
   TopicChips,
   type ChipTone,
