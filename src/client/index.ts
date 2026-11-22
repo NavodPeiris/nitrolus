@@ -19,3 +19,17 @@ export {
 } from './transport.js';
 export { labelFor, toolStatus, type ToolStatus } from '../core/status.js';
 export { SharedChat, SharedChatState, subscribeToChat, type ChatSnapshot } from './chat-store.js';
+export {
+  attachmentCategory,
+  attachmentLabel,
+  blobFromDataUrl,
+  localPreviewFor,
+  prepareAttachments,
+  readAttachment,
+  rememberLocalPreview,
+  uploadFileParts,
+  type AttachmentData,
+  type AttachmentMediaCategory,
+  type AttachmentPolicy,
+  type ReadAttachment,
+} from './attachments.js';

@@ -32,6 +32,19 @@ export {
 } from "./transcript.js";
 export { ChatComposer, type ChatComposerProps } from "./composer.js";
 export {
+  classifyPaste,
+  looksLikeCode,
+  messageWithSnippets,
+  useComposerFit,
+  useComposerMenu,
+  useComposerSnippets,
+  useFileDrop,
+  useFocusRequest,
+  type ComposerCommand,
+  type ComposerMention,
+  type PastedSnippet,
+} from "./composer-input.js";
+export {
   ChatShell,
   type ChatShellLayout,
   type ChatShellProps,
