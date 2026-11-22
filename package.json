@@ -70,6 +70,15 @@
       "types": "./dist/openui/cost.d.ts",
       "default": "./dist/openui/cost.js"
     },
+    "./openui/explainer": {
+      "types": "./dist/openui/explainer/index.d.ts",
+      "default": "./dist/openui/explainer/index.js"
+    },
+    "./openui/explainer/react": {
+      "types": "./dist/openui/explainer/components.d.ts",
+      "default": "./dist/openui/explainer/components.js"
+    },
+    "./openui/explainer.css": "./dist/openui/explainer/explainer.css",
     "./openui/react": {
       "types": "./dist/openui/react.d.ts",
       "default": "./dist/openui/react.js"

@@ -20,12 +20,31 @@ export interface UiKit {
   /** The app's button, for actions such as Skip and Submit. */
   Button?: ComponentType<KitButtonProps>;
   icons?: Partial<Record<IconName, IconComponent>>;
+  /** Controls and plots for the OpenUI explainer catalog
+   * (`nitrolus/openui/explainer`). Each has a plain default. */
+  explainer?: ExplainerParts;
   /** Extra classes by part, e.g. `{ card: 'my-card', 'table.row': 'my-row' }`. */
   classNames?: Partial<Record<string, string>>;
 }
 
+/** A run of code text and the class that colours it. */
+export type CodeToken = { text: string; className?: string };
+
+export interface ExplainerParts {
+  Select?: ComponentType<{ id: string; value: string; options: string[]; onChange: (value: string) => void; placeholder: string }>;
+  Switch?: ComponentType<{ id: string; checked: boolean; onChange: (checked: boolean) => void }>;
+  Tabs?: ComponentType<{ items: { label: string; content: ReactNode }[] }>;
+  Progress?: ComponentType<{ value: number }>;
+  Badge?: ComponentType<{ tone: 'neutral' | 'accent' | 'positive' | 'negative' | 'warning'; children: ReactNode }>;
+  /** Draws a chart's data (one `{ label, s0, s1... }` row per label). */
+  ChartPlot?: ComponentType<{ kind: string; data: Record<string, string | number>[]; seriesNames: string[] }>;
+  /** Code split into lines of coloured tokens. Default: plain lines. */
+  codeLines?: (code: string, language: string) => CodeToken[][];
+}
+
 export interface KitButtonProps {
-  variant: 'primary' | 'ghost';
+  variant: 'primary' | 'ghost' | 'outline';
+  size?: 'sm';
   disabled?: boolean;
   onClick?: () => void;
   className?: string;
@@ -36,9 +55,9 @@ export interface KitButtonProps {
 export function KitButton(props: KitButtonProps) {
   const Button = useUiKit().Button;
   if (Button) return <Button {...props} />;
-  const { variant, className, children, ...rest } = props;
+  const { variant, size, className, children, ...rest } = props;
   return (
-    <button type="button" className={cx('nl-btn', `nl-btn-${variant}`, className)} {...rest}>
+    <button type="button" className={cx('nl-btn', `nl-btn-${variant}`, size && `nl-btn-${size}`, className)} {...rest}>
       {children}
     </button>
   );

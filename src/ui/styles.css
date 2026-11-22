@@ -1391,3 +1391,4 @@ th[data-numeric] .nl-sort-button { flex-direction: row-reverse; }
 .nl-text-input { width: 100%; box-sizing: border-box; resize: none; border: 1px solid var(--nl-border); border-radius: 0.75rem; padding: 0.625rem 0.875rem; background: color-mix(in srgb, var(--nl-bg) 60%, transparent); color: var(--nl-fg); font: inherit; font-size: 0.875rem; line-height: 1.25rem; outline: none; transition: border-color 150ms; }
 .nl-text-input::placeholder { color: var(--nl-subtle); }
 .nl-text-input:focus { border-color: var(--nl-border-strong); }
+
