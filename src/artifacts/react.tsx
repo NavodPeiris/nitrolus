@@ -1,0 +1,273 @@
+import { useEffect, useState } from "react";
+import type { ToolCall } from "../client/resolver.js";
+import type { BuiltinRenderer } from "../react/registry.js";
+import { ArtifactFrame } from "./viewer.js";
+export {
+  ArtifactFrame,
+  ArtifactViewerBody,
+  ArtifactViewerToolbar,
+  artifactFileName,
+  useArtifactViewerState,
+  type ArtifactFrameProps,
+  type ArtifactFrameState,
+  type ArtifactTheme,
+  type ArtifactThemeState,
+  type ArtifactViewerAction,
+  type ArtifactViewerControls,
+} from "./viewer.js";
+
+export type FrameState = import("./viewer.js").ArtifactFrameState;
+
+export interface ArtifactViewerProps {
+  /** The `artifactRoutes` base, e.g. `/api/artifacts`. */
+  api: string;
+  artifactId: string;
+  /** The revision to open first. Default: the latest. */
+  revision?: number;
+  shellUrl: string;
+  namespace?: string;
+  /** The app's theme; the user can switch per viewing. */
+  theme?: "light" | "dark";
+  init?: RequestInit;
+  height?: number | string;
+  /** Renders a revision natively instead of in the sandboxed frame, e.g.
+   * `openuiNative({ library, catalogVersion })` from `nitrolus/openui/react`.
+   * Return undefined to use the frame. */
+  renderNative?: (page: {
+    html: string;
+    runtimeVersion: string;
+  }) => import("react").ReactNode | undefined;
+}
+
+/** A page with its revisions: previous and next, a theme switch and a
+ * download that keeps the page's security policy. */
+export function ArtifactViewer({
+  api,
+  artifactId,
+  revision,
+  shellUrl,
+  namespace,
+  theme: appTheme = "light",
+  init,
+  height,
+  renderNative,
+}: ArtifactViewerProps) {
+  const [meta, setMeta] = useState<
+    { name: string; latestRevision: number } | undefined
+  >();
+  const [current, setCurrent] = useState<number | undefined>(revision);
+  const [page, setPage] = useState<
+    { html: string; themeable: boolean; runtimeVersion: string } | undefined
+  >();
+  const [error, setError] = useState<string | undefined>();
+  const [theme, setTheme] = useState(appTheme);
+  const [locked, setLocked] = useState(false);
+  useEffect(() => setTheme(appTheme), [appTheme]);
+
+  useEffect(() => {
+    let live = true;
+    fetch(`${api}/${encodeURIComponent(artifactId)}`, init)
+      .then((r) =>
+        r.ok ? r.json() : Promise.reject(new Error(String(r.status))),
+      )
+      .then((a: { name: string; latestRevision: number }) => {
+        if (!live) return;
+        setMeta(a);
+        setCurrent((c) => c ?? a.latestRevision);
+      })
+      .catch(() => live && setError("This page couldn't be loaded."));
+    return () => {
+      live = false;
+    };
+  }, [api, artifactId, init]);
+
+  useEffect(() => {
+    if (!current) return;
+    let live = true;
+    setPage(undefined);
+    setLocked(false);
+    fetch(
+      `${api}/${encodeURIComponent(artifactId)}/revisions/${current}/content`,
+      { ...init, cache: "no-store" },
+    )
+      .then(async (r) =>
+        r.ok
+          ? {
+              html: await r.text(),
+              runtime: r.headers.get("x-artifact-runtime") ?? "",
+            }
+          : Promise.reject(new Error(String(r.status))),
+      )
+      .then(
+        ({ html, runtime }) =>
+          live &&
+          setPage({
+            html,
+            themeable: /-html-v\d+/.test(runtime),
+            runtimeVersion: runtime,
+          }),
+      )
+      .catch(() => live && setError("This revision couldn't be loaded."));
+    return () => {
+      live = false;
+    };
+  }, [api, artifactId, current, init]);
+
+  const latest = Math.max(meta?.latestRevision ?? 0, current ?? 0);
+  const download = () => {
+    if (!page || !meta) return;
+    const url = URL.createObjectURL(
+      new Blob([page.html], { type: "text/html" }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${
+      meta.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "page"
+    }-revision-${current}.html`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const native =
+    page &&
+    renderNative?.({ html: page.html, runtimeVersion: page.runtimeVersion });
+  if (error)
+    return (
+      <div className="nl-surface nl-invalid" role="note">
+        {error}
+      </div>
+    );
+  return (
+    <section
+      className="nl-surface nl-artifact"
+      aria-label={meta?.name ?? "Page"}
+    >
+      <div className="nl-header">
+        <p className="nl-title">{meta?.name ?? "Page"}</p>
+        <div className="nl-actions">
+          <button
+            type="button"
+            className="nl-button"
+            disabled={!current || current <= 1}
+            onClick={() => setCurrent((c) => (c ?? 1) - 1)}
+            aria-label="Previous revision"
+          >
+            ‹
+          </button>
+          <span className="nl-count" aria-live="polite">
+            {current ? `Revision ${current} of ${latest}` : "Loading…"}
+          </span>
+          <button
+            type="button"
+            className="nl-button"
+            disabled={!current || current >= latest}
+            onClick={() => setCurrent((c) => (c ?? 1) + 1)}
+            aria-label="Next revision"
+          >
+            ›
+          </button>
+          {page?.themeable && !native && !locked && (
+            <button
+              type="button"
+              className="nl-button"
+              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            >
+              {theme === "dark" ? "Light" : "Dark"}
+            </button>
+          )}
+          <button
+            type="button"
+            className="nl-button"
+            onClick={download}
+            disabled={!page}
+          >
+            Download
+          </button>
+        </div>
+      </div>
+      {native !== undefined && native !== null ? (
+        <div className="nl-artifact-native">{native}</div>
+      ) : page ? (
+        <ArtifactFrame
+          html={page.html}
+          title={meta?.name ?? "Page"}
+          theme={page.themeable ? theme : "light"}
+          themeable={page.themeable}
+          shellUrl={shellUrl}
+          namespace={namespace}
+          height={height}
+          onThemeState={({ theme: lockedTheme, locked: themeLocked }) => {
+            if (!themeLocked) return;
+            setLocked(true);
+            setTheme(lockedTheme);
+          }}
+        />
+      ) : (
+        <div className="nl-pending" aria-busy="true">
+          <span className="nl-skeleton" />
+        </div>
+      )}
+    </section>
+  );
+}
+
+const FAILURES: Record<string, string> = {
+  "input-limit": "The request was too large to make a page from.",
+  "output-limit": "The page came out too long.",
+  timeout: "Making the page took too long.",
+  invalid: "The page couldn't be made safely.",
+  "stale-revision": "The page changed in the meantime.",
+  conflict: "The page was changed at the same time.",
+  "not-found": "That page no longer exists.",
+  "turn-limit": "Too many pages failed in this reply.",
+  unknown: "The page couldn't be made.",
+};
+
+/** The card for `create-artifact` and `revise-artifact` calls: pass it as
+ * the `artifact` built-in, `builtins: { ...builtinRenderers, artifact: artifactCard({ api, shellUrl }) }`. */
+export function artifactCard(
+  options: Omit<ArtifactViewerProps, "artifactId" | "revision"> & {
+    failureText?: Record<string, string>;
+  },
+): BuiltinRenderer {
+  return function ArtifactCard({
+    call,
+    props,
+  }: {
+    call: ToolCall;
+    props: unknown;
+  }) {
+    const output = props as
+      | {
+          success?: boolean;
+          artifactId?: string;
+          revision?: number;
+          failure?: string;
+        }
+      | undefined;
+    if (call.status === "failed" || output?.success === false)
+      return (
+        <div className="nl-surface nl-invalid" role="note">
+          {(options.failureText ?? FAILURES)[output?.failure ?? "unknown"] ??
+            FAILURES.unknown}
+        </div>
+      );
+    if (!output?.success || !output.artifactId)
+      return (
+        <div className="nl-activity" role="status">
+          <span className="nl-activity-mark" aria-hidden="true" />
+          {call.label ?? "Making the page…"}
+        </div>
+      );
+    return (
+      <ArtifactViewer
+        {...options}
+        artifactId={output.artifactId}
+        revision={output.revision}
+      />
+    );
+  };
+}

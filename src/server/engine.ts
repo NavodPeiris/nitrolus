@@ -1,0 +1,334 @@
+import {
+  experimental_streamLanguageModelCall as streamModelCall,
+  generateId,
+  parsePartialJson,
+  type LanguageModel,
+  type ModelMessage,
+  type Tool,
+  type ToolChoice,
+  type ToolSet,
+  type UIMessage,
+  type UIMessageChunk,
+} from 'ai';
+
+type Part = Record<string, any> & { type: string };
+type ToolResultOutput =
+  | { type: 'text'; value: string }
+  | { type: 'json'; value: unknown }
+  | { type: 'error-text'; value: string };
+
+export interface TurnInput {
+  model: LanguageModel;
+  system: string;
+  /** The thread before this reply. */
+  history: UIMessage[];
+  /** The assistant message this turn continues (answers, approvals), if any. */
+  continues?: UIMessage;
+  /** UI messages to model messages (attachments resolved, tools applied). */
+  convert: (messages: UIMessage[]) => Promise<ModelMessage[]>;
+  tools: ToolSet;
+  maxSteps: number;
+  signal: AbortSignal;
+  /** Tools offered on a step (discovery); all when undefined. */
+  activeTools?: (step: number) => string[] | undefined;
+  toolChoice?: (step: number) => ToolChoice<ToolSet> | undefined;
+  /** Messages sent while the turn runs (steering), read at step boundaries. */
+  inbox?: () => UIMessage[];
+  /** The tool output as the browser may see it (sealed fields removed). */
+  forClient: (toolName: string, output: unknown) => unknown;
+  /** What the user sees of a failed tool call. Default: its message. */
+  toolErrorText?: (error: unknown) => string;
+  /** Every chunk, once, in order. */
+  emit: (chunk: UIMessageChunk) => void;
+  /** Called when the reply first produces text or a tool call. */
+  onProduced?: () => void;
+  /** Data parts to add once the reply is done (e.g. suggestions). */
+  enrich?: (reply: { text: string }) => Promise<{ name: string; data: unknown }[]>;
+}
+
+export interface TurnResult {
+  /** The reply: the continued message with its new parts, or a new one. */
+  message: UIMessage;
+  /** Messages that joined the turn while it ran. */
+  steered: UIMessage[];
+  totalTokens: number;
+  aborted: boolean;
+  error?: unknown;
+}
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+const defaultModelOutput = (output: unknown): ToolResultOutput =>
+  typeof output === 'string' ? { type: 'text', value: output } : { type: 'json', value: output ?? null };
+
+/**
+ * The single-pass engine: one loop from the provider's parts to UI chunks.
+ * Per step it makes one model call, turns each part into a chunk as it
+ * arrives, runs tools as soon as their input is complete, and builds the
+ * stored message and the next step's model messages as it goes. There is
+ * no second pass to rebuild the message, and chunks are encoded once by the
+ * caller. Tool approvals, answers and steering messages are handled at
+ * step boundaries.
+ */
+export async function runTurn(input: TurnInput): Promise<TurnResult> {
+  const { tools, emit, signal } = input;
+  const message: UIMessage = input.continues
+    ? { ...input.continues, parts: input.continues.parts.map((part) => ({ ...part })) }
+    : { id: generateId(), role: 'assistant', parts: [] };
+  const parts = message.parts as Part[];
+  const steered: UIMessage[] = [];
+  let totalTokens = 0;
+  let produced = false;
+  const markProduced = () => {
+    if (produced) return;
+    produced = true;
+    input.onProduced?.();
+  };
+  const shown = (error: unknown) => input.toolErrorText?.(error) ?? errorText(error);
+  const execOptions = (toolCallId: string, messages: ModelMessage[]) =>
+    ({ toolCallId, messages, abortSignal: signal, context: {} }) as never;
+
+  emit({ type: 'start', messageId: message.id });
+
+  try {
+    // Approvals the user answered: run or deny those calls first.
+    for (const part of parts) {
+      if (part.state !== 'approval-responded') continue;
+      const name = part.type === 'dynamic-tool' ? part.toolName : part.type.slice(5);
+      const tool = tools[name];
+      if (!part.approval?.approved || !tool?.execute) {
+        Object.assign(part, { state: 'output-denied' });
+        emit({ type: 'tool-output-denied', toolCallId: part.toolCallId });
+        continue;
+      }
+      try {
+        const output = await (tool.execute as (i: unknown, o: unknown) => Promise<unknown>)(
+          part.input,
+          execOptions(part.toolCallId, await input.convert(input.history)),
+        );
+        Object.assign(part, { state: 'output-available', output });
+        emit({ type: 'tool-output-available', toolCallId: part.toolCallId, output: input.forClient(name, output) });
+      } catch (error) {
+        Object.assign(part, { state: 'output-error', errorText: shown(error) });
+        emit({ type: 'tool-output-error', toolCallId: part.toolCallId, errorText: shown(error) });
+      }
+    }
+
+    let modelMessages = await input.convert(parts.length ? [...input.history, message] : input.history);
+
+    for (let step = 0; step < input.maxSteps; step++) {
+      if (signal.aborted) break;
+      const joined = input.inbox?.() ?? [];
+      if (joined.length) {
+        steered.push(...joined);
+        modelMessages = [...modelMessages, ...(await input.convert(joined))];
+      }
+
+      const active = input.activeTools?.(step);
+      const offered = active ? Object.fromEntries(active.filter((name) => tools[name]).map((name) => [name, tools[name]])) : tools;
+      const choice = input.toolChoice?.(step);
+      const stepMessages = modelMessages;
+
+      emit({ type: 'start-step' });
+      parts.push({ type: 'step-start' });
+
+      const { stream } = await streamModelCall({
+        model: input.model,
+        system: input.system,
+        messages: stepMessages,
+        tools: offered,
+        ...(choice && { toolChoice: choice }),
+        abortSignal: signal,
+      });
+
+      const assistant: Part[] = [];
+      const results = new Map<string, { toolName: string; output: ToolResultOutput }>();
+      const running: Promise<void>[] = [];
+      const open = new Map<string, Part>();
+      const inputs = new Map<string, string>();
+      let waiting = false;
+      let toolCalls = 0;
+
+      const toolPart = (toolCallId: string, toolName: string) => {
+        let part = parts.find((p) => p.toolCallId === toolCallId);
+        if (!part) {
+          part = tools[toolName]
+            ? { type: `tool-${toolName}`, toolCallId, state: 'input-streaming', input: undefined }
+            : { type: 'dynamic-tool', toolName, toolCallId, state: 'input-streaming', input: undefined };
+          parts.push(part);
+        }
+        return part;
+      };
+
+      const runTool = (toolCallId: string, toolName: string, args: unknown, part: Part) => {
+        const tool = tools[toolName] as Tool;
+        running.push(
+          (async () => {
+            try {
+              const output = await (tool.execute as (i: unknown, o: unknown) => Promise<unknown>)(
+                args,
+                execOptions(toolCallId, stepMessages),
+              );
+              Object.assign(part, { state: 'output-available', output });
+              emit({ type: 'tool-output-available', toolCallId, output: input.forClient(toolName, output) });
+              const forModel = tool.toModelOutput
+                ? ((await tool.toModelOutput({ toolCallId, input: args, output } as never)) as ToolResultOutput)
+                : defaultModelOutput(output);
+              results.set(toolCallId, { toolName, output: forModel });
+            } catch (error) {
+              Object.assign(part, { state: 'output-error', errorText: shown(error) });
+              emit({ type: 'tool-output-error', toolCallId, errorText: shown(error) });
+              results.set(toolCallId, { toolName, output: { type: 'error-text', value: errorText(error) } });
+            }
+          })(),
+        );
+      };
+
+      for await (const chunk of stream as AsyncIterable<any>) {
+        if (signal.aborted) break;
+        switch (chunk.type) {
+          case 'text-start':
+          case 'reasoning-start': {
+            const kind = chunk.type === 'text-start' ? 'text' : 'reasoning';
+            const part: Part = { type: kind, text: '', state: 'streaming' };
+            parts.push(part);
+            open.set(`${kind}:${chunk.id}`, part);
+            emit({ type: chunk.type, id: chunk.id });
+            break;
+          }
+          case 'text-delta':
+          case 'reasoning-delta': {
+            const kind = chunk.type === 'text-delta' ? 'text' : 'reasoning';
+            const part = open.get(`${kind}:${chunk.id}`);
+            const delta: string = chunk.text ?? chunk.delta ?? '';
+            if (!part || !delta) break;
+            part.text += delta;
+            if (kind === 'text') markProduced();
+            emit({ type: chunk.type, id: chunk.id, delta });
+            break;
+          }
+          case 'text-end':
+          case 'reasoning-end': {
+            const kind = chunk.type === 'text-end' ? 'text' : 'reasoning';
+            const part = open.get(`${kind}:${chunk.id}`);
+            if (part) {
+              part.state = 'done';
+              open.delete(`${kind}:${chunk.id}`);
+              assistant.push({ type: kind, text: part.text });
+            }
+            emit({ type: chunk.type, id: chunk.id });
+            break;
+          }
+          case 'tool-input-start': {
+            toolPart(chunk.id, chunk.toolName);
+            inputs.set(chunk.id, '');
+            emit({ type: 'tool-input-start', toolCallId: chunk.id, toolName: chunk.toolName });
+            await tools[chunk.toolName]?.onInputStart?.(execOptions(chunk.id, stepMessages));
+            break;
+          }
+          case 'tool-input-delta': {
+            const part = parts.find((p) => p.toolCallId === chunk.id);
+            if (!part) break;
+            const json = (inputs.get(chunk.id) ?? '') + chunk.delta;
+            inputs.set(chunk.id, json);
+            part.input = (await parsePartialJson(json)).value;
+            emit({ type: 'tool-input-delta', toolCallId: chunk.id, inputTextDelta: chunk.delta });
+            const name = part.type === 'dynamic-tool' ? part.toolName : part.type.slice(5);
+            await tools[name]?.onInputDelta?.({ inputTextDelta: chunk.delta, ...(execOptions(chunk.id, stepMessages) as object) } as never);
+            break;
+          }
+          case 'tool-call': {
+            const { toolCallId, toolName } = chunk;
+            toolCalls++;
+            markProduced();
+            const part = toolPart(toolCallId, toolName);
+            assistant.push({ type: 'tool-call', toolCallId, toolName, input: chunk.input });
+            if (chunk.invalid) {
+              const text = errorText(chunk.error);
+              Object.assign(part, { state: 'output-error', input: chunk.input, errorText: text });
+              emit({ type: 'tool-input-error', toolCallId, toolName, input: chunk.input, errorText: text });
+              results.set(toolCallId, { toolName, output: { type: 'error-text', value: text } });
+              break;
+            }
+            Object.assign(part, { state: 'input-available', input: chunk.input });
+            emit({ type: 'tool-input-available', toolCallId, toolName, input: chunk.input });
+            const tool = tools[toolName] as Tool | undefined;
+            await tool?.onInputAvailable?.({ input: chunk.input, ...(execOptions(toolCallId, stepMessages) as object) } as never);
+            const approval = tool?.needsApproval;
+            const needsApproval =
+              typeof approval === 'function'
+                ? await (approval as (i: unknown, o: unknown) => Promise<boolean> | boolean)(chunk.input, execOptions(toolCallId, stepMessages))
+                : !!approval;
+            if (needsApproval) {
+              const approvalId = generateId();
+              Object.assign(part, { state: 'approval-requested', approval: { id: approvalId } });
+              emit({ type: 'tool-approval-request', approvalId, toolCallId });
+              waiting = true;
+            } else if (tool?.execute) runTool(toolCallId, toolName, chunk.input, part);
+            else waiting = true; // the user (or the browser) answers it
+            break;
+          }
+          case 'source': {
+            if (chunk.sourceType === 'url') {
+              parts.push({ type: 'source-url', sourceId: chunk.id, url: chunk.url, title: chunk.title });
+              emit({ type: 'source-url', sourceId: chunk.id, url: chunk.url, ...(chunk.title && { title: chunk.title }) });
+            }
+            break;
+          }
+          case 'model-call-end':
+            totalTokens += chunk.usage?.totalTokens ?? 0;
+            break;
+          case 'error':
+            throw chunk.error;
+          default:
+            break; // tool-error for invalid input is already handled
+        }
+      }
+
+      await Promise.all(running);
+      emit({ type: 'finish-step' });
+      if (signal.aborted) break;
+
+      const resultParts = [...results.entries()].map(([toolCallId, { toolName, output }]) => ({
+        type: 'tool-result' as const,
+        toolCallId,
+        toolName,
+        output,
+      }));
+      modelMessages = [
+        ...modelMessages,
+        ...(assistant.length ? [{ role: 'assistant', content: assistant } as ModelMessage] : []),
+        ...(resultParts.length ? [{ role: 'tool', content: resultParts } as ModelMessage] : []),
+      ];
+
+      const pendingSteer = input.inbox && step + 1 < input.maxSteps;
+      if (waiting) break;
+      if (!toolCalls) {
+        // Done, unless someone steered in the meantime.
+        const late = pendingSteer ? input.inbox!() : [];
+        if (!late.length) break;
+        steered.push(...late);
+        modelMessages = [...modelMessages, ...(await input.convert(late))];
+        // The next iteration reads the inbox again; nothing is lost.
+      }
+    }
+
+    if (signal.aborted) emit({ type: 'abort' });
+    else if (input.enrich) {
+      const text = parts.filter((p) => p.type === 'text').map((p) => p.text).join('');
+      for (const { name, data } of await input.enrich({ text }).catch(() => [])) {
+        parts.push({ type: `data-${name}`, data });
+        emit({ type: `data-${name}`, data } as UIMessageChunk);
+      }
+    }
+    emit({ type: 'finish' });
+    return { message, steered, totalTokens, aborted: signal.aborted };
+  } catch (error) {
+    if (signal.aborted) {
+      emit({ type: 'abort' });
+      return { message, steered, totalTokens, aborted: true };
+    }
+    emit({ type: 'error', errorText: errorText(error) });
+    return { message, steered, totalTokens, aborted: false, error };
+  }
+}

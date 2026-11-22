@@ -1,0 +1,40 @@
+export {
+  createToolRegistry,
+  groupParts,
+  toolNameOf,
+  type PartGroup,
+  type ToolCall,
+  type ToolPartLike,
+  type BuiltinRenderer,
+  type ToolRegistryOptions,
+  type ToolRenderer,
+  type ToolTypeMap,
+} from "./registry.js";
+export { labelFor, toolStatus, type ToolStatus } from "../core/status.js";
+export {
+  attachmentUrl,
+  chatTransport,
+  loadHistory,
+  threadEvents,
+  toolActions,
+  uploadAttachment,
+  type ChatTransportOptions,
+} from "../client/transport.js";
+export { SharedChat, SharedChatState, useSharedChat } from "./chat.js";
+export {
+  componentRenderer,
+  type ComponentRendererOptions,
+} from "./components.js";
+export {
+  ChatTranscript,
+  type ChatTranscriptMessageState,
+  type ChatTranscriptProps,
+} from "./transcript.js";
+export { ChatComposer, type ChatComposerProps } from "./composer.js";
+export {
+  ChatShell,
+  type ChatShellLayout,
+  type ChatShellProps,
+  type ChatShellSlots,
+  type ChatShellTheme,
+} from "./shell.js";
