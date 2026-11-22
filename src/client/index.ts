@@ -31,5 +31,17 @@ export {
   type AttachmentData,
   type AttachmentMediaCategory,
   type AttachmentPolicy,
+  type FilePart,
   type ReadAttachment,
 } from './attachments.js';
+export {
+  collectDataParts,
+  hasPendingHumanTool,
+  isAwaitingReply,
+  isEmptyReply,
+  lastStepParts,
+  retryDecision,
+  shouldContinueAfterHumanTools,
+  type MessageLike,
+  type RetryView,
+} from './chat-state.js';

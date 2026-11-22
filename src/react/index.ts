@@ -51,3 +51,9 @@ export {
   type ChatShellSlots,
   type ChatShellTheme,
 } from "./shell.js";
+export {
+  getCachedChatSession,
+  patchCachedChatSession,
+  useChatSession,
+  type CachedChatSession,
+} from "./session.js";

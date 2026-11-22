@@ -1,4 +1,10 @@
-import type { FileUIPart } from "ai";
+/** A file part as messages carry it (the AI SDK's `FileUIPart`). */
+export interface FilePart {
+  type: "file";
+  mediaType: string;
+  filename?: string;
+  url: string;
+}
 
 /** What a chat accepts, checked over the whole selection before anything is
  * uploaded or sent. */
@@ -22,7 +28,7 @@ export interface AttachmentPolicy {
   };
 }
 
-export type ReadAttachment = { kind: "part"; part: FileUIPart } | { kind: "text"; content: string };
+export type ReadAttachment = { kind: "part"; part: FilePart } | { kind: "text"; content: string };
 
 /** A file as the message carries it: text files as a fenced block of prompt
  * text, everything else as a data-URL file part to upload. */
@@ -75,11 +81,11 @@ export async function prepareAttachments(files: File[], policy: AttachmentPolicy
  * `onUploaded` gets each upload's URL and bytes, e.g. to show the sender's
  * own copy right away (`rememberLocalPreview`).
  */
-export const uploadFileParts = (
-  parts: FileUIPart[],
+export const uploadFileParts = <PART extends FilePart>(
+  parts: PART[],
   upload: (file: File) => Promise<{ url: string }>,
-  onUploaded?: (url: string, blob: Blob, part: FileUIPart) => void,
-): Promise<FileUIPart[]> =>
+  onUploaded?: (url: string, blob: Blob, part: PART) => void,
+): Promise<PART[]> =>
   Promise.all(
     parts.map(async (part) => {
       if (!part.url.startsWith("data:")) return part;
