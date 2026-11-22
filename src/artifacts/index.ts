@@ -28,6 +28,7 @@ export { themeScript, themeStyle, type ThemeLayerOptions } from "./theme.js";
 export { chartSchema, chartTemplate, defineArtifactTemplate, type ArtifactTemplate, type ChartData } from "./templates.js";
 export {
   generateArtifact,
+  callArtifactModel,
   ArtifactInputLimitError,
   ArtifactOutputLimitError,
   ArtifactTimeoutError,

@@ -67,6 +67,9 @@ export interface ArtifactModelCall {
   providerOptions?: Record<string, Record<string, unknown>>;
   /** Template data: ask the provider for a JSON object. */
   json?: { name: string };
+  /** More `generateText` settings (temperature, headers...), for a
+   * `callModel` that wraps `callArtifactModel`. */
+  settings?: Record<string, unknown>;
 }
 
 export interface ArtifactModelResponse {
@@ -289,7 +292,7 @@ export async function generateArtifact(options: GenerateArtifactOptions): Promis
     };
     let response: ArtifactModelResponse;
     try {
-      response = options.callModel ? await options.callModel(request) : await defaultCall(request);
+      response = options.callModel ? await options.callModel(request) : await callArtifactModel(request);
     } catch (error) {
       if (options.signal?.aborted) throw options.signal.reason;
       if (error instanceof ArtifactInputLimitError || isProviderContextLimit(error)) {
@@ -415,9 +418,11 @@ export async function generateArtifact(options: GenerateArtifactOptions): Promis
   }
 }
 
-async function defaultCall(request: ArtifactModelCall): Promise<ArtifactModelResponse> {
+/** The default model call: `generateText` with the request's settings. */
+export async function callArtifactModel(request: ArtifactModelCall): Promise<ArtifactModelResponse> {
   try {
     const result = await generateText({
+      ...(request.settings as object),
       model: request.model,
       system: request.system,
       prompt: request.prompt,
