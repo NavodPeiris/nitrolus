@@ -11,7 +11,10 @@ export { SharedChat, SharedChatState } from '../client/chat-store.js';
  */
 export function useSharedChat<UI_MESSAGE extends UIMessage>(chat: SharedChat<UI_MESSAGE>) {
   const version = useRef(0);
-  const cached = useRef<{ version: number; value: { messages: UI_MESSAGE[]; status: ChatStatus; error: Error | undefined } } | undefined>(undefined);
+  const cached = useRef<
+    | { chat: SharedChat<UI_MESSAGE>; version: number; value: { messages: UI_MESSAGE[]; status: ChatStatus; error: Error | undefined } }
+    | undefined
+  >(undefined);
   const subscribe = useCallback(
     (listener: () => void) =>
       chat.store.subscribe(() => {
@@ -21,8 +24,10 @@ export function useSharedChat<UI_MESSAGE extends UIMessage>(chat: SharedChat<UI_
     [chat],
   );
   const read = () => {
-    if (cached.current?.version !== version.current)
+    // A new chat (a new conversation) is read afresh, not from the last one's snapshot.
+    if (cached.current?.chat !== chat || cached.current.version !== version.current)
       cached.current = {
+        chat,
         version: version.current,
         value: { messages: chat.messages, status: chat.status, error: chat.error },
       };

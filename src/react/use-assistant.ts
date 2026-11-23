@@ -1,0 +1,376 @@
+import type { UIMessage } from 'ai';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  prepareAttachments,
+  uploadFileParts,
+  type AttachmentPolicy,
+  type FilePart,
+} from '../client/attachments.js';
+import { shouldContinueAfterHumanTools } from '../client/chat-state.js';
+import { getChatReadables } from '../client/readables.js';
+import type { Manifest } from '../core/manifest.js';
+import { chatTitle, readSuggestions, type ChatSuggestion } from '../client/suggestions.js';
+import { chatTransport, loadHistory, type ChatTransportOptions } from '../client/transport.js';
+import { useAssistantChat, type AssistantChatOptions, type AssistantFailure } from './assistant.js';
+import type { ComposerCommand } from './composer-input.js';
+import { useComposerState, type ComposerState } from './composer-state.js';
+import { requestLog } from './request-log.js';
+import { useChatSession } from './session.js';
+import { useChatStage } from './stage.js';
+
+/** Why a send didn't go out: a question in the thread waits for its answer,
+ * files are uploading, a reply is streaming, the app doesn't allow sending
+ * (`allowed`), or a Retry came after the user moved on. */
+export type AssistantRefusal = 'question' | 'uploading' | 'streaming' | 'not-allowed' | 'stale';
+
+export interface AssistantOptions<M extends UIMessage>
+  extends Pick<
+    AssistantChatOptions<M>,
+    'sendAutomaticallyWhen' | 'emptyReply' | 'busy' | 'onFinish' | 'onMessagesChange'
+  > {
+  /** The chat endpoint (`createChat`'s, or your own). */
+  api: string;
+  /** Where the conversation is kept, e.g. `lesson:42`: a new key starts a
+   * new chat, and each key keeps its own across a remount (`persist`).
+   * Default: one chat for the whole app. */
+  chatKey?: string;
+  /** The page the user is on, sent as `context` with each request:
+   * `createChat` checks it with its `context.resolve`. Read at each send. */
+  context?: () => unknown;
+  headers?: ChatTransportOptions['headers'];
+  /** Extra request data, read at each send. Every request also carries the
+   * chat's `title`, the page's `readables` and the turn's `toolChoice`. */
+  body?: () => object;
+  /** `thread` (default, `createChat`): only the new message goes, with
+   * `threadId`; the server keeps the history, and a chat opened by id loads
+   * it. `messages`: the whole transcript with the chat `id`, for a server
+   * that keeps nothing. */
+  request?: 'thread' | 'messages';
+  /** The conversation to start with, its title, or a chat id to resume (its
+   * messages load from the server in `thread` mode). */
+  initial?: { messages?: M[]; title?: string; chatId?: string };
+  /** Keeps the conversation when the panel remounts (default true). */
+  persist?: boolean;
+  /** A phone layout: a staged result takes the thread's place. */
+  mobile?: boolean;
+  /** The first message's first `titleLength` characters name the chat
+   * (default 40). */
+  titleLength?: number;
+  /** Whether the user may send at all, e.g. their plan's allowance
+   * (default true). */
+  allowed?: boolean;
+  /** The message box's state, when the app reads it too; one is made
+   * otherwise. */
+  composer?: ComposerState<any, any>;
+  /** The tools' manifest (`nitrolus generate`'s `manifest`): `AssistantPanel`
+   * renders their calls, the `/` commands come from it, and an answered
+   * question continues the turn. */
+  tools?: Manifest;
+  /** The `/` commands (default: the manifest's): `prefill` and starters pick
+   * one by its name. */
+  commands?: ComposerCommand[];
+  /** Files: checked and read against `policy`, uploaded (`upload`, with the
+   * chat's id) before the turn goes out; `toolChoice` is the tool a turn
+   * with files runs when no command is picked. */
+  attachments?: {
+    policy?: AttachmentPolicy;
+    fileType?: (file: File) => string | undefined;
+    upload?: (file: File, chatId: string) => Promise<{ url: string }>;
+    onUploaded?: (url: string, blob: Blob, part: FilePart) => void;
+    toolChoice?: string;
+  };
+  /** Each streamed data part. `data-suggestion` parts also fill
+   * `suggestions`. */
+  onData?: (part: { type: string; data: unknown }) => void;
+  /** A turn failed (`attachments`: its files couldn't be read). `retry`
+   * sends it again where it failed. */
+  onFailure?: (
+    failure: AssistantFailure | { kind: 'attachments' | 'history'; error: unknown },
+    retry?: () => void,
+  ) => void;
+  /** A send that couldn't go out, and why. */
+  onRefused?: (reason: AssistantRefusal) => void;
+  /** Each turn as it goes out, e.g. for analytics. */
+  onSend?: (turn: { text: string; toolChoice?: string }) => void;
+}
+
+/** A saved conversation, as the history panel opens it. */
+export interface Conversation<M extends UIMessage = UIMessage> {
+  id: string;
+  title: string | null;
+  messages: M[];
+}
+
+const ANY_FILE: AttachmentPolicy = {
+  accepts: () => true,
+  maxCount: 10,
+  maxTotalBytes: 20 * 1024 * 1024,
+  messages: { type: 'That file type isn\'t supported', count: 'Too many files', size: 'The files are too large' },
+};
+
+/**
+ * Everything an assistant panel needs, wired together: the conversation
+ * (kept across remounts and switchable from history), its transport, the
+ * message box, the history and outputs panels, fullscreen and a stage for
+ * results, follow-up suggestions, attachments, and the rules for when a
+ * turn can go out. Render it with `AssistantPanel`, or read the parts.
+ */
+export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(options: AssistantOptions<M>) {
+  const { chatKey = 'chat', initial = {}, persist = true, allowed = true } = options;
+  const serverHistory = (options.request ?? 'thread') === 'thread';
+  const latest = useRef(options);
+  useEffect(() => {
+    latest.current = options;
+  });
+
+  const session = useChatSession<M>(initial.messages, chatKey, persist, initial.title, initial.chatId);
+  const chatId = session.activeChatId;
+  const stage = useChatStage<ITEM>({ chatId, mobile: options.mobile });
+  const ownComposer = useComposerState();
+  const composer = options.composer ?? ownComposer;
+  const [outputsOpen, setOutputsOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState<ChatSuggestion[]>();
+  const [lastToolChoice, setLastToolChoice] = useState<string>();
+  const outputsId = useId();
+
+  const { tools } = options;
+  const fromManifest = useMemo(
+    () => ({
+      humans: new Set(tools?.tools.filter((tool) => tool.execution === 'human').map((tool) => tool.name)),
+      commands: (tools?.tools ?? []).flatMap((tool): ComposerCommand[] =>
+        tool.command ? [{ name: tool.name, label: `/${tool.command.slash}` }] : [],
+      ),
+    }),
+    [tools],
+  );
+  const commands = options.commands ?? fromManifest.commands;
+
+  const titleRef = session.chatTitleRef;
+  const [requests] = useState(() => requestLog());
+  const headers = async () => {
+    const { headers: given } = latest.current;
+    return typeof given === 'function' ? given() : (given ?? {});
+  };
+  const transport = useMemo(
+    () =>
+      chatTransport({
+        api: options.api,
+        headers,
+        fetch: requests.fetch,
+        body: () => {
+          const page = latest.current.context?.();
+          return {
+            ...latest.current.body?.(),
+            ...(page !== undefined && { context: page }),
+            title: titleRef.current,
+            readables: getChatReadables(),
+          };
+        },
+        ...(options.request === 'messages' && {
+          prepareSendMessagesRequest: ({ id, messages, body }) => ({ body: { ...body, id, messages } }),
+        }),
+      }),
+    // Kept for the panel's life (a new one would drop the chat); the rest is
+    // read at each send.
+    [options.api, options.request, titleRef],
+  );
+
+  const assistant = useAssistantChat<M>({
+    id: chatId,
+    transport,
+    messages: session.activeMessages,
+    sendAutomaticallyWhen:
+      options.sendAutomaticallyWhen ??
+      (fromManifest.humans.size ? ({ messages }) => shouldContinueAfterHumanTools(messages, fromManifest.humans) : undefined),
+    emptyReply: options.emptyReply,
+    persistKey: persist ? chatKey : undefined,
+    busy: options.busy,
+    upload: options.attachments?.upload
+      ? (parts) => {
+          const { upload, onUploaded } = latest.current.attachments ?? {};
+          return uploadFileParts(parts, (file) => upload!(file, chatId), onUploaded);
+        }
+      : undefined,
+    onData: (part) => {
+      if (part.type === 'data-suggestion') setSuggestions(readSuggestions(part.data));
+      latest.current.onData?.(part as { type: string; data: unknown });
+    },
+    onFinish: (event) => latest.current.onFinish?.(event),
+    onFailure: (failure, retry) => latest.current.onFailure?.(failure, retry),
+    onRetryRefused: (reason) =>
+      latest.current.onRefused?.(reason === 'stale' ? 'stale' : assistant.isStreaming ? 'streaming' : 'question'),
+    onMessagesChange: (messages, status) => latest.current.onMessagesChange?.(messages, status),
+  });
+  const { chat, messages, isStreaming, uploading } = assistant;
+
+  const question = !!options.busy?.(messages);
+  const canType = allowed && !question;
+  const refusal: AssistantRefusal | undefined = question
+    ? 'question'
+    : uploading
+      ? 'uploading'
+      : isStreaming
+        ? 'streaming'
+        : !allowed
+          ? 'not-allowed'
+          : undefined;
+
+  /** Sends a turn, with the message box's `@` mentions on its metadata.
+   * Resolves `false` when it didn't go out (refused, empty, or its files
+   * failed to upload). */
+  const send = async (text: string, turn: { files?: FilePart[]; toolChoice?: string } = {}) => {
+    if (refusal) {
+      latest.current.onRefused?.(refusal);
+      return false;
+    }
+    if (!text.trim() && !turn.files?.length) return false;
+    setSuggestions(undefined);
+    setLastToolChoice(turn.toolChoice);
+    if (messages.length === 0 && !titleRef.current) session.setChatTitle(chatTitle(text, options.titleLength));
+    latest.current.onSend?.({ text, toolChoice: turn.toolChoice });
+    const { mentions } = composer;
+    const metadata = mentions.length > 0 ? { mentions } : undefined;
+    const sent = await assistant.send({ text, files: turn.files, metadata }, turn.toolChoice);
+    if (sent) composer.setMentions([]);
+    return sent;
+  };
+
+  /** Sends what's in the message box: its text and snippets, its files
+   * (checked and read first) and its command. Empties it once sent. */
+  const submit = async () => {
+    const { policy = ANY_FILE, fileType, toolChoice } = latest.current.attachments ?? {};
+    let read = { fileParts: [] as FilePart[], textAppend: '' };
+    try {
+      if (composer.files.length) read = await prepareAttachments(composer.files, policy, fileType);
+    } catch (error) {
+      latest.current.onFailure?.({ kind: 'attachments', error });
+      return false;
+    }
+    const files = read.fileParts.length ? read.fileParts : undefined;
+    const sent = await send(composer.message() + read.textAppend, {
+      files,
+      toolChoice: composer.command?.name ?? (files ? toolChoice : undefined),
+    });
+    if (sent) composer.reset();
+    return sent;
+  };
+
+  const resetPanel = () => {
+    composer.reset();
+    setSuggestions(undefined);
+    setOutputsOpen(false);
+  };
+
+  /** Shows a conversation: another id opens as its own chat, the open one
+   * takes the messages in place. */
+  const show = (conversation: Conversation<M>) => {
+    resetPanel();
+    session.selectHistory(conversation);
+    if (conversation.id === chatId) chat.store.messages = conversation.messages;
+  };
+  /** A conversation's messages from `createChat`'s history endpoint. */
+  const fromServer = async (id: string) => {
+    try {
+      return (await loadHistory(latest.current.api, id, { headers: await headers() }, requests.fetch)) as M[];
+    } catch (error) {
+      latest.current.onFailure?.({ kind: 'history', error });
+      return undefined;
+    }
+  };
+
+  // A chat resumed by id loads what the server kept of it.
+  useEffect(() => {
+    const id = initial.chatId;
+    if (!serverHistory || !id || initial.messages?.length || chat.messages.length) return;
+    let live = true;
+    void fromServer(id).then((loaded) => {
+      if (live && loaded?.length) show({ id, title: initial.title ?? null, messages: loaded });
+    });
+    return () => {
+      live = false;
+    };
+    // Once per resumed id; the rest is read when it arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial.chatId]);
+
+  return {
+    ...assistant,
+    chatId,
+    mobile: !!options.mobile,
+    tools,
+    /** The `/` commands, for the message box. */
+    commands,
+    /** The chat's title (its first message's start, or a history entry's). */
+    title: () => titleRef.current,
+    /** Messages that were complete when the conversation was seeded: they
+     * render without a typing reveal. */
+    staticMessageIds: session.staticMessageIds,
+    composer,
+    suggestions,
+    /** The tool the last turn forced, if any. */
+    lastToolChoice,
+    /** The box takes typing (sending also waits for a reply to finish). */
+    canType,
+    canSend: !refusal,
+    /** Why a send would be refused right now, if it would. */
+    refusal,
+    send,
+    submit,
+    /** Puts a text (and the command named `toolChoice`) in the box, focused. */
+    prefill: (text: string, toolChoice?: string) =>
+      composer.prefill(text, commands.find((c) => c.name === toolChoice)),
+    /** Sends an edit of a sent message in its place. */
+    edit: (messageId: string, text: string) => {
+      if (assistant.truncateFrom(messageId)) void send(text);
+    },
+    stop: () => void chat.stop(),
+    /** Answers a question tool call; the chat then continues if
+     * `sendAutomaticallyWhen` says so. */
+    answer: (args: { tool: string; toolCallId: string; output: unknown }) => void chat.addToolOutput(args as never),
+    /** Replaces the messages, e.g. with a vote stored on a reply. */
+    setMessages: (next: M[]) => {
+      chat.store.messages = next;
+    },
+    newChat: () => {
+      resetPanel();
+      session.newChat();
+    },
+    history: {
+      open: session.showHistory,
+      toggle: () => {
+        setOutputsOpen(false);
+        session.setShowHistory((open) => !open);
+      },
+      close: () => session.setShowHistory(false),
+      /** Opens a saved conversation: its messages, or its id to load them
+       * from the server (`thread` mode). */
+      select: async (conversation: Conversation<M> | string) => {
+        if (typeof conversation !== 'string') return show(conversation);
+        const loaded = await fromServer(conversation);
+        if (loaded) show({ id: conversation, title: null, messages: loaded });
+      },
+    },
+    outputs: {
+      open: outputsOpen,
+      id: outputsId,
+      toggle: () => setOutputsOpen((open) => !open),
+      close: () => setOutputsOpen(false),
+    },
+    /** For `AssistantInspector`: the requests made, and what the page sends. */
+    inspect: {
+      chatKey,
+      requests,
+      page: () => ({ context: latest.current.context?.(), readables: getChatReadables() }),
+    },
+    stage: {
+      open: stage.stage,
+      close: stage.close,
+      /** For results in the thread: which is open, and how to open one. */
+      context: stage.context,
+      fullscreen: stage.fullscreen,
+      toggleFullscreen: stage.toggleFullscreen,
+    },
+  };
+}
+
+export type Assistant<M extends UIMessage = UIMessage, ITEM = unknown> = ReturnType<typeof useAssistant<M, ITEM>>;

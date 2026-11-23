@@ -31,7 +31,8 @@ export interface AssistantChatOptions<M extends UIMessage> {
   /** The messages the conversation starts with. */
   messages?: M[];
   sendAutomaticallyWhen?: ChatInit<M>['sendAutomaticallyWhen'];
-  /** Each request's body, for the tool the turn forces. */
+  /** Each request's body, for the tool the turn forces (default
+   * `{ toolChoice }`), merged over the transport's own. */
   body?: (toolChoice?: string) => object;
   /** A reply with nothing to read is asked again, up to `retries` times
    * (default 3). `quiet`: tool parts that don't count as an answer. */
@@ -87,7 +88,8 @@ export function useAssistantChat<M extends UIMessage>(options: AssistantChatOpti
       new SharedChat<M>({
         id,
         transport,
-        messages: latest.current.messages,
+        // This render's seed: `latest` still holds the last render's options.
+        messages: options.messages,
         sendAutomaticallyWhen: (event) => latest.current.sendAutomaticallyWhen?.(event) ?? false,
         onData: (part) => latest.current.onData?.(part),
         onFinish: (event) => finish.current(event),
@@ -98,7 +100,8 @@ export function useAssistantChat<M extends UIMessage>(options: AssistantChatOpti
   const { messages, status } = useSharedChat(chat);
   const isStreaming = status === 'submitted' || status === 'streaming';
 
-  const body = (toolChoice?: string) => latest.current.body?.(toolChoice);
+  const body = (toolChoice?: string) =>
+    latest.current.body ? latest.current.body(toolChoice) : { toolChoice };
   const post = (message: AssistantMessage, toolChoice: string | undefined) => {
     emptyRetries.current = 0;
     lastToolChoice.current = toolChoice;

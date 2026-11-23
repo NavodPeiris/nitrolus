@@ -89,6 +89,7 @@ also available alone (`chat.handler`, `chat.history`, ...).
 - **Disconnects.** When the client goes away the model stops, unless `onDisconnect: 'continue'` keeps the reply running so it can resume.
 - **Taint and approvals.** Calls made after untrusted content entered the context follow their tool's `taintPolicy`.
 - **One reply at a time.** A message sent while a reply streams queues, interrupts it, or steers it.
+- **Page state.** The readables the client sends (`useChatReadable`) go to the model at the start of the turn's message, never saved with the thread. `readables: false` ignores them.
 - **Outcomes.** `onTurnEnd` gets `outcomes`: how each `outcome: 'execution'` tool call ended, decided by the call, never by the model's text.
 
 On the client:
@@ -108,69 +109,111 @@ const { messages, sendMessage } = useChat({
 });
 ```
 
-### React chat shell
+### React: an assistant panel
 
-`ChatShell` owns the generic chat layout while the app supplies its branded
-header, conversation, empty state, history, outputs and optional side stage.
-Map the app's semantic tokens with `theme`, and use `layout` for fullscreen,
-split-stage and content-width behavior:
+Two pieces make a working assistant: `useAssistant` (the behaviour) and
+`AssistantPanel` (the layout). Everything else is optional. Against the
+`createChat` endpoint above:
 
 ```tsx
-import { ChatShell } from "nitrolus/react";
+import { useAssistant } from "nitrolus/react";
+import { AssistantInspector, AssistantPanel } from "nitrolus/ui";
 import "nitrolus/ui/styles.css";
+import { manifest } from "./tools.gen"; // nitrolus generate
 
-<ChatShell
-  hasMessages={messages.length > 0}
-  slots={{
-    header: <ProductChatHeader />,
-    conversation: <Conversation messages={messages} />,
-    emptyState: <Welcome />,
-    history: <History />,
-  }}
-  historyOpen={historyOpen}
-  theme={{
-    background: "var(--app-chat-background)",
-    foreground: "var(--app-chat-text)",
-  }}
-/>;
+function Helper({ lessonId }: { lessonId: string }) {
+  const assistant = useAssistant({
+    api: "/api/chat",
+    context: () => ({ lessonId }), // checked by createChat's `context`
+    tools: manifest, // built-in tool cards, `/` commands
+  });
+  return (
+    <>
+      <AssistantPanel
+        assistant={assistant}
+        brand="Helper"
+        empty={{ title: "Ask me anything" }}
+      />
+      {import.meta.env.DEV && <AssistantInspector assistant={assistant} />}
+    </>
+  );
+}
 ```
 
-The shell does not impose a chat transport, history store or product-specific
-composer. Use `SharedChat`, the tool registry and the transport independently
-when those abstractions fit the app.
+That panel already has a header with new chat and fullscreen buttons, the
+empty state, a thread whose tool calls show with the built-in cards, a
+message box with Enter-to-send and Stop, follow-up suggestions
+(`data-suggestion` parts), and a conversation that survives the panel closing
+and reopening. A question the model asks continues the turn once answered.
+Each request carries the page `context`, the chat's `title`, the page's
+readables (`useChatReadable`, which `createChat` gives the model with that
+turn only) and the turn's `toolChoice`.
 
-`nitrolus/ui` has default slots for it: `ChatHeader` with `chatHeaderActions`
-(history, outputs with a count, new chat, fullscreen), `ChatEmptyState`
-(a picture, a greeting, starter tiles, the composer pinned below) and
-`ChatOutputs`.
+**A runnable example** is in [`examples/tutor`](examples/tutor): a lesson
+page with a tutor beside it, offline with a demo model or live with an
+OpenAI key.
 
-Three hooks carry the behaviour most assistant panels need:
+**`AssistantInspector`** is a developer panel for one assistant: its state,
+each message's parts, every request with its body and status, and what the
+page sends. Render it in development only.
+
+`useAssistant` options, all optional but `api`:
+
+| Option | What it does |
+| --- | --- |
+| `chatKey` | Where the conversation is kept, e.g. `lesson:42`: each key has its own, and a new one starts a new chat |
+| `context: () => page` | The page the user is on, sent as `context` with each request |
+| `tools: manifest` | The generated manifest: tool cards in the default thread, `/` commands, answered questions continue the turn |
+| `body: () => ({ ... })` | Extra request data, read at each send |
+| `headers` | Request headers; a function is called per request (fresh tokens) |
+| `request: "messages"` | Send the whole transcript with `id`, for a stateless server (default `thread`: only the new message) |
+| `initial: { messages, title, chatId }` | Start from a conversation; a `chatId` alone loads it from the server |
+| `persist: false` | Start fresh on every mount |
+| `allowed` | Whether the user may send (e.g. their plan); `onRefused` says why a send didn't go out |
+| `commands` | The `/` commands; `prefill(text, toolChoice)` picks one by name |
+| `attachments: { policy, upload, toolChoice }` | Check, read and upload files before the turn goes out |
+| `emptyReply`, `busy`, `sendAutomaticallyWhen` | Retry empty replies; hold sends while a question waits for its answer; continue after tool answers |
+| `onSend`, `onData`, `onFinish`, `onFailure` | Analytics, data parts, each turn's `outcome`, failures with a `retry` |
+
+It returns the chat state (`messages`, `status`, `isStreaming`, `uploading`,
+`suggestions`, `canType`, `canSend`) and its actions: `send(text, { files,
+toolChoice })`, `submit()` (the message box), `prefill`, `edit`, `stop`,
+`answer` (a question tool call), `newChat`, `setMessages`, and the panels:
+`history` (`open`, `toggle`, `select(conversation or id)`, which loads an id
+from the server), `outputs` and `stage` (`open`, `close`, `fullscreen`, and a
+`context` for results in the thread).
+
+`AssistantPanel` takes your own part wherever the product needs one:
+
+```tsx
+<AssistantPanel
+  assistant={assistant}
+  brand={<Logo />}
+  meta={<CreditsLeft />}
+  actions={{ fullscreen: isDesktop }}
+  renderers={{ "add-to-cart": CartCard }} // or conversation={<Thread />}
+  composer={<MyComposer composer={assistant.composer} onSubmit={assistant.submit} />}
+  empty={{ title: "Hi!", starters }}
+  history={<HistoryList onSelect={assistant.history.select} />}
+  outputs={{ items: results, render: (r) => <Card result={r} />, empty: "Nothing yet" }}
+  stage={(item, close) => <Player item={item} onClose={close} />}
+/>
+```
+
+The pieces underneath are exported too, for a layout of your own:
+`ChatShell` (the layout, with `theme` and `layout`), `ChatHeader` with
+`chatHeaderActions`, `ChatEmptyState`, `ChatOutputs`, `ChatTranscript`,
+`ChatComposer`, and the hooks `useAssistant` builds on:
 
 - **`useChatSession(initialMessages, context)`:** which conversation is open,
-  its title, and the history panel. It survives a remount through a session
-  cache, and a new `context` starts a blank chat.
-- **`useAssistantChat({ id, transport, ... })`:** a `SharedChat` that asks an
-  empty reply again (`emptyReply`), takes a failed turn off and hands
-  `onFailure` a Retry bound to where it failed, uploads data-URL files
-  before sending (`upload`), and keeps the session cache current
-  (`persistKey`). `onFinish` gets each turn's `outcome`: `reply`, `stopped`,
-  `failed` or `empty`.
+  its title, and the history panel, kept in a session cache.
+- **`useAssistantChat({ id, transport, ... })`:** a `SharedChat` with
+  empty-reply retries, failed turns offered back as a Retry, uploads before
+  sending, and the session cache kept current.
 - **`useChatStage({ chatId })`:** fullscreen and a result opened beside the
-  thread. Opening one maximizes the chat, closing it restores the panel, and
-  Escape closes the stage first.
-
-```tsx
-const session = useChatSession(seed, "lesson:42");
-const stage = useChatStage<Item>({ chatId: session.activeChatId });
-const { messages, status, send } = useAssistantChat({
-  id: session.activeChatId,
-  transport,
-  messages: session.activeMessages,
-  emptyReply: {},
-  persistKey: "lesson:42",
-  onFailure: (failure, retry) => toast(failure.kind, retry),
-});
-```
+  thread; Escape closes the stage first.
+- **`useComposerState()`:** the message box's text, files, pasted snippets,
+  `/` command and `@` mentions, with `prefill`, `message()` and `reset()`.
 
 Page context for the model: `useChatReadable({ description, value })` from
 `nitrolus/react` registers what a component shows, `getChatReadables()`

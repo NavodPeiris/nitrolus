@@ -45,17 +45,19 @@ export function chatTransport({
     body,
     prepareSendMessagesRequest:
       prepareSendMessagesRequest ??
-      (({ id, messages, body }) => ({
-        body: {
-          ...body,
-          threadId: id,
-          message: messages.at(-1),
-          context:
-            typeof context === "function"
-              ? (context as () => unknown)()
-              : context,
-        },
-      })),
+      (({ id, messages, body }) => {
+        const page =
+          typeof context === "function" ? (context as () => unknown)() : context;
+        // Without a `context` option, a `context` in `body` stays as it is.
+        return {
+          body: {
+            ...body,
+            threadId: id,
+            message: messages.at(-1),
+            ...(page !== undefined && { context: page }),
+          },
+        };
+      }),
     // Resume a reply after a reload or a dropped connection: `useChat({ resume: true })`.
     prepareReconnectToStreamRequest: ({ id }) => ({
       api: `${api}/stream?threadId=${encodeURIComponent(id)}`,
@@ -108,9 +110,10 @@ export async function loadHistory(
   api: string,
   threadId: string,
   init?: RequestInit,
+  fetcher: typeof fetch = fetch,
 ): Promise<UIMessage[]> {
   const url = `${api}${api.includes("?") ? "&" : "?"}threadId=${encodeURIComponent(threadId)}`;
-  const response = await fetch(url, init);
+  const response = await fetcher(url, init);
   if (!response.ok)
     throw new Error(`Couldn't load the conversation (${response.status})`);
   return ((await response.json()) as { messages: UIMessage[] }).messages;

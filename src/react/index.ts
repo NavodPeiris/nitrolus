@@ -66,4 +66,13 @@ export {
   type AssistantMessage,
   type AssistantOutcome,
 } from "./assistant.js";
-export { useChatStage } from "./stage.js";
+export { useChatStage, type OpenStage } from "./stage.js";
+export { useComposerState, type ComposerState } from "./composer-state.js";
+export {
+  useAssistant,
+  type Assistant,
+  type AssistantOptions,
+  type AssistantRefusal,
+  type Conversation,
+} from "./use-assistant.js";
+export { requestLog, type LoggedRequest, type RequestLog } from "./request-log.js";

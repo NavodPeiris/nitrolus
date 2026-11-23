@@ -1,0 +1,2 @@
+# Its own root: installs apart from the nitrolus package above.
+minimumReleaseAge: 10080

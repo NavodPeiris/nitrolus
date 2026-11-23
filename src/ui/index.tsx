@@ -101,6 +101,8 @@ export {
   type ChatHeaderAction,
   type ChatStarter,
 } from './chrome.js';
+export { AssistantPanel, type AssistantPanelProps } from './panel.js';
+export { AssistantInspector } from './inspector.js';
 export { ApprovalCard, OptionList, QuestionFlow, TextPrompt } from './decisions.js';
 export { DataTable, LinkList, Plan, Stats } from './information.js';
 export { Chart, Citations, CodeDiff, ImageGallery, diffLines } from './visual.js';

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-interface OpenStage<ITEM> {
+export interface OpenStage<ITEM> {
   chatId: string;
   id: string;
   item: ITEM;

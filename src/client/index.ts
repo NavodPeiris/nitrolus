@@ -46,3 +46,4 @@ export {
   type RetryView,
 } from './chat-state.js';
 export { getChatReadables, removeChatReadable, setChatReadable, type ChatReadable } from './readables.js';
+export { chatTitle, readSuggestions, type ChatSuggestion } from './suggestions.js';
