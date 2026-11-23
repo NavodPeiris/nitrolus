@@ -1,10 +1,24 @@
-import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
+import { createContext, useContext, type ComponentType, type ReactElement, type ReactNode } from 'react';
 
 /** An icon component, as most icon libraries export them. */
 export type IconComponent = ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
 
 /** The icons the chat components draw. Each has a plain default. */
-export type IconName = 'chevron-down' | 'chevron-right' | 'copy' | 'check' | 'play' | 'list' | 'close' | 'table' | 'question';
+export type IconName =
+  | 'chevron-down'
+  | 'chevron-right'
+  | 'copy'
+  | 'check'
+  | 'play'
+  | 'list'
+  | 'close'
+  | 'table'
+  | 'question'
+  | 'history'
+  | 'outputs'
+  | 'new-chat'
+  | 'maximize'
+  | 'minimize';
 
 /**
  * What an app injects into the chat components: its own link (a router's,
@@ -20,6 +34,9 @@ export interface UiKit {
   /** The app's button, for actions such as Skip and Submit. */
   Button?: ComponentType<KitButtonProps>;
   icons?: Partial<Record<IconName, IconComponent>>;
+  /** Wraps an icon button with its label as a tooltip. Default: the
+   * button's `title`. */
+  Tooltip?: ComponentType<{ content: string; children: ReactElement }>;
   /** Controls and plots for the OpenUI explainer catalog
    * (`nitrolus/openui/explainer`). Each has a plain default. */
   explainer?: ExplainerParts;
@@ -123,6 +140,21 @@ const DEFAULT_ICONS: Record<IconName, IconComponent> = {
       <path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01" />
     </>,
   ),
+  history: svg(
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>,
+  ),
+  outputs: svg(
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+      <path d="M8 9h8M8 13h8M8 17h5" />
+    </>,
+  ),
+  'new-chat': svg(<path d="M12 5v14M5 12h14" />),
+  maximize: svg(<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />),
+  minimize: svg(<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />),
 };
 
 /** The app's icon for `name`, or the default. */

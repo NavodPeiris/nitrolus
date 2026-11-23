@@ -103,3 +103,13 @@ export {
 export { runTurn, type TurnInput, type TurnResult } from './engine.js';
 export { encodeChunk, memoryRunHub, type LiveRun, type RunHub, type RunHubOptions } from './hub.js';
 export { applyTaint, isTainted, TaintedCallError, type TaintOptions } from './taint.js';
+export {
+  fitReadables,
+  promptBlock,
+  renderReadables,
+  withChatContext,
+  MAX_READABLES,
+  MAX_READABLE_DESCRIPTION,
+  type ChatReadable,
+  type ReadableLimits,
+} from './readables.js';

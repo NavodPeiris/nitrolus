@@ -57,3 +57,13 @@ export {
   useChatSession,
   type CachedChatSession,
 } from "./session.js";
+export { useChatReadable } from "./readables.js";
+export { getChatReadables, type ChatReadable } from "../client/readables.js";
+export {
+  useAssistantChat,
+  type AssistantChatOptions,
+  type AssistantFailure,
+  type AssistantMessage,
+  type AssistantOutcome,
+} from "./assistant.js";
+export { useChatStage } from "./stage.js";

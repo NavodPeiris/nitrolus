@@ -98,6 +98,13 @@ export function useChatSession<MESSAGE extends SessionMessage>(
     newChat();
   }
 
+  /** Names the chat, e.g. from its first message, and keeps the name in
+   * the session cache. */
+  const setChatTitle = (title: string | undefined) => {
+    chatTitleRef.current = title;
+    if (persistSession) patchCachedChatSession<MESSAGE>(context, { chatTitle: title });
+  };
+
   const selectHistory = (conversation: {
     id: string;
     title: string | null;
@@ -124,5 +131,6 @@ export function useChatSession<MESSAGE extends SessionMessage>(
     staticMessageIds: staticMessageIdsRef.current,
     newChat,
     selectHistory,
+    setChatTitle,
   };
 }

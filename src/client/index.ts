@@ -45,3 +45,4 @@ export {
   type MessageLike,
   type RetryView,
 } from './chat-state.js';
+export { getChatReadables, removeChatReadable, setChatReadable, type ChatReadable } from './readables.js';

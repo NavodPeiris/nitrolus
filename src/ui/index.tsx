@@ -92,6 +92,15 @@ export {
   type KitButtonProps,
   type UiKit,
 } from './kit.js';
+export {
+  ChatEmptyState,
+  ChatHeader,
+  ChatOutputs,
+  HeaderButton,
+  chatHeaderActions,
+  type ChatHeaderAction,
+  type ChatStarter,
+} from './chrome.js';
 export { ApprovalCard, OptionList, QuestionFlow, TextPrompt } from './decisions.js';
 export { DataTable, LinkList, Plan, Stats } from './information.js';
 export { Chart, Citations, CodeDiff, ImageGallery, diffLines } from './visual.js';

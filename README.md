@@ -139,6 +139,46 @@ The shell does not impose a chat transport, history store or product-specific
 composer. Use `SharedChat`, the tool registry and the transport independently
 when those abstractions fit the app.
 
+`nitrolus/ui` has default slots for it: `ChatHeader` with `chatHeaderActions`
+(history, outputs with a count, new chat, fullscreen), `ChatEmptyState`
+(a picture, a greeting, starter tiles, the composer pinned below) and
+`ChatOutputs`.
+
+Three hooks carry the behaviour most assistant panels need:
+
+- **`useChatSession(initialMessages, context)`:** which conversation is open,
+  its title, and the history panel. It survives a remount through a session
+  cache, and a new `context` starts a blank chat.
+- **`useAssistantChat({ id, transport, ... })`:** a `SharedChat` that asks an
+  empty reply again (`emptyReply`), takes a failed turn off and hands
+  `onFailure` a Retry bound to where it failed, uploads data-URL files
+  before sending (`upload`), and keeps the session cache current
+  (`persistKey`). `onFinish` gets each turn's `outcome`: `reply`, `stopped`,
+  `failed` or `empty`.
+- **`useChatStage({ chatId })`:** fullscreen and a result opened beside the
+  thread. Opening one maximizes the chat, closing it restores the panel, and
+  Escape closes the stage first.
+
+```tsx
+const session = useChatSession(seed, "lesson:42");
+const stage = useChatStage<Item>({ chatId: session.activeChatId });
+const { messages, status, send } = useAssistantChat({
+  id: session.activeChatId,
+  transport,
+  messages: session.activeMessages,
+  emptyReply: {},
+  persistKey: "lesson:42",
+  onFailure: (failure, retry) => toast(failure.kind, retry),
+});
+```
+
+Page context for the model: `useChatReadable({ description, value })` from
+`nitrolus/react` registers what a component shows, `getChatReadables()`
+collects it for the request, and the server's `withChatContext(messages,
+pageContext, pageState)` (`nitrolus/server`, with `renderReadables` and
+`promptBlock`) puts it in the conversation without touching the cached
+system prompt.
+
 For app-owned message renderers, `ChatTranscript` supplies stable message keys
 and identifies the streaming message and most recent user message. `ChatComposer`
 provides a controlled textarea with Enter-to-send and a stop action while
@@ -578,7 +618,8 @@ Ready-made pieces for a chat thread, styled on the `--nl-*` variables:
 - `Chip`, `LevelChip`, `TopicChips`, `IconTile`;
 - `ResultTable` (sorting, show more, copy as cells, rows that appear while the model streams) and `readTable` for half-streamed input;
 - `SingleChoiceQuestion`, `MultiChoiceQuestion`, `TextQuestion`;
-- `StatusLine`, `StepsGroup` with `uniqueSteps`, `ThinkingIndicator` and `TypingDots`.
+- `StatusLine`, `StepsGroup` with `uniqueSteps`, `ThinkingIndicator` and `TypingDots`;
+- `ChatHeader`, `chatHeaderActions`, `ChatEmptyState` and `ChatOutputs` for the panel around them.
 
 `nitrolus/openui/explainer/react` adds `explainerLibrary`, an OpenUI catalog for interactive explanations of data: tables with row tones, charts, Venn diagrams, steps, quizzes and controls, with `@Join` and `@GroupBy`. Load `nitrolus/openui/explainer.css` with it.
 
@@ -586,7 +627,7 @@ Restyle at three levels:
 
 1. **Variables.** Map your design tokens to `--nl-*` on `:root`. The defaults have zero specificity, so your mapping always wins.
 2. **Class names.** Add your own classes to a part with `UiKit.classNames`, e.g. `{ card: 'my-card', 'explainer.code': 'my-code' }`.
-3. **Parts.** Inject your router link, image, card frame, button, icons, and the explainer's select, switch, tabs, progress, badge, chart plot and code colouring:
+3. **Parts.** Inject your router link, image, card frame, button, tooltip, icons, and the explainer's select, switch, tabs, progress, badge, chart plot and code colouring:
 
 ```tsx
 import { UiKitProvider } from 'nitrolus/ui';
