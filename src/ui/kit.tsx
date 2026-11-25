@@ -18,7 +18,20 @@ export type IconName =
   | 'outputs'
   | 'new-chat'
   | 'maximize'
-  | 'minimize';
+  | 'minimize'
+  | 'chevron-left'
+  | 'attach'
+  | 'mic'
+  | 'mic-active'
+  | 'stop'
+  | 'send'
+  | 'snippet'
+  | 'document'
+  | 'edit'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'globe';
 
 /**
  * What an app injects into the chat components: its own link (a router's,
@@ -40,6 +53,16 @@ export interface UiKit {
   /** Controls and plots for the OpenUI explainer catalog
    * (`nitrolus/openui/explainer`). Each has a plain default. */
   explainer?: ExplainerParts;
+  /** Code split into lines of coloured tokens, e.g. for pasted snippets.
+   * Defaults to `explainer.codeLines`, then plain lines. */
+  codeLines?: (code: string, language: string) => CodeToken[][];
+  /** Resolves an attachment's address to one the browser can show, e.g.
+   * fetching a private file. Called as a hook: keep the same function for
+   * the kit's life. Default: the address as it is. */
+  useAttachmentUrl?: (
+    url: string | undefined,
+    mediaType: string | undefined,
+  ) => { url?: string; isLoading?: boolean; isError?: boolean; retry?: () => void };
   /** Extra classes by part, e.g. `{ card: 'my-card', 'table.row': 'my-row' }`. */
   classNames?: Partial<Record<string, string>>;
 }
@@ -155,6 +178,61 @@ const DEFAULT_ICONS: Record<IconName, IconComponent> = {
   'new-chat': svg(<path d="M12 5v14M5 12h14" />),
   maximize: svg(<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />),
   minimize: svg(<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />),
+  'chevron-left': svg(<path d="m15 6-6 6 6 6" />),
+  attach: svg(<path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7" />),
+  mic: svg(
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </>,
+  ),
+  'mic-active': svg(
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </>,
+  ),
+  stop: svg(<rect x="6" y="6" width="12" height="12" rx="2" />, true),
+  send: svg(<path d="M12 19V5M6 11l6-6 6 6" />),
+  snippet: svg(
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="3" />
+      <path d="m10 9-3 3 3 3M14 9l3 3-3 3" />
+    </>,
+  ),
+  document: svg(
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5M9 13h6M9 17h6" />
+    </>,
+  ),
+  edit: svg(<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />),
+  image: svg(
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="9" cy="10" r="1.5" />
+      <path d="m21 16-5-5-9 9" />
+    </>,
+  ),
+  video: svg(
+    <>
+      <rect x="3" y="6" width="13" height="12" rx="2" />
+      <path d="m16 10 5-3v10l-5-3" />
+    </>,
+  ),
+  audio: svg(
+    <>
+      <path d="M9 18V6l11-2v12" />
+      <circle cx="6.5" cy="18" r="2.5" />
+      <circle cx="17.5" cy="16" r="2.5" />
+    </>,
+  ),
+  globe: svg(
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+    </>,
+  ),
 };
 
 /** The app's icon for `name`, or the default. */

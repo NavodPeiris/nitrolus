@@ -66,11 +66,15 @@ export function createToolResolver(
   {
     hasCustom = () => false,
     hasBuiltin = () => true,
+    labels = {},
   }: {
     /** Whether the app renders this tool itself. */
     hasCustom?: (name: string) => boolean;
     /** Whether a built-in component is available. */
     hasBuiltin?: (component: string) => boolean;
+    /** Labels worked out on the client, by tool: for wording a template
+     * can't express. Return undefined to fall back to the manifest's. */
+    labels?: Record<string, (call: { status: ToolStatus; input: unknown; output: unknown }) => string | undefined>;
   } = {},
 ) {
   const tools = new Map<string, ManifestTool>(manifest.tools.map((tool) => [tool.name, tool]));
@@ -94,7 +98,9 @@ export function createToolResolver(
       input: part.input as never,
       output: part.output as never,
       errorText: part.errorText,
-      label: template ? fillTemplate(template, { input: part.input, output: part.output }) : undefined,
+      label:
+        labels[name]?.({ status, input: part.input, output: part.output }) ??
+        (template ? fillTemplate(template, { input: part.input, output: part.output }) : undefined),
       answer: status === 'awaiting-answer' && onAnswer ? (output) => onAnswer(toolCallId, output) : undefined,
       approve:
         status === 'awaiting-approval' && part.approval && onApprove

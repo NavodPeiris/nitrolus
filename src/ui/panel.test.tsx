@@ -164,3 +164,16 @@ it('shows the requests and state in the inspector', async () => {
   expect(screen.getByText('200')).toBeTruthy();
   expect(screen.getByText(/"page": "intro"/)).toBeTruthy();
 });
+
+it('lets beforeSend hold a turn, or prepare it', async () => {
+  const request = server('Ready');
+  let ready = false;
+  const { result } = renderHook(() =>
+    useAssistant({ chatKey: 'docs', api: '/api/chat', persist: false, beforeSend: async () => ready }),
+  );
+  await act(async () => expect(await result.current.send('Hello')).toBe(false));
+  expect(request).not.toHaveBeenCalled();
+  ready = true;
+  await act(async () => expect(await result.current.send('Hello')).toBe(true));
+  await waitFor(() => expect(request).toHaveBeenCalledOnce());
+});

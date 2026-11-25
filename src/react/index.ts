@@ -76,3 +76,4 @@ export {
   type Conversation,
 } from "./use-assistant.js";
 export { requestLog, type LoggedRequest, type RequestLog } from "./request-log.js";
+export { useSpeechInput } from "./speech.js";

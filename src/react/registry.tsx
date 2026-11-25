@@ -39,6 +39,9 @@ export interface ToolRegistryOptions {
   /** Components for `builtin` tools, by name: `builtinRenderers` from
    * `nitrolus/ui`, or your own. */
   builtins?: Partial<Record<string, BuiltinRenderer>>;
+  /** Activity labels worked out on the client, by tool, over the
+   * manifest's templates. */
+  labels?: Parameters<typeof createToolResolver>[1] extends infer O ? NonNullable<O> extends { labels?: infer L } ? L : never : never;
 }
 
 function DefaultActivity({ call }: { call: ToolCall }) {
@@ -87,11 +90,13 @@ export function createToolRegistry<TOOLS extends ToolTypeMap>(
     Fallback = DefaultFallback,
     Approval = DefaultApproval,
     builtins = {},
+    labels,
   }: ToolRegistryOptions = {},
 ) {
   const resolver = createToolResolver(manifest, {
     hasCustom: (name) => !!renderers[name],
     hasBuiltin: (component) => !!builtins[component],
+    labels,
   });
 
   function ToolPart({

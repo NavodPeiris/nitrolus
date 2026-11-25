@@ -5,6 +5,7 @@ import {
   type TaintPolicy,
   type ToolAnnotations,
   type DefinedTool,
+  type ToolContract,
   type ToolEffects,
   type ToolExecution,
   type ToolUi,
@@ -54,7 +55,7 @@ const toJsonSchema = (schema: z.ZodType): JsonSchema => {
  * it with `nitrolus generate`.
  */
 export function createManifest(
-  tools: readonly DefinedTool[],
+  tools: readonly (DefinedTool | ToolContract)[],
   { includeDescriptions = false }: { includeDescriptions?: boolean } = {},
 ): Manifest {
   const names = new Set<string>();
@@ -66,7 +67,8 @@ export function createManifest(
     version: 1,
     tools: tools.map((tool) => ({
       name: tool.name,
-      execution: tool.execution,
+      // A contract without one runs on the server.
+      execution: tool.execution ?? 'server',
       input: toJsonSchema(tool.input),
       ...(tool.output && { output: toJsonSchema(tool.output) }),
       ...(tool.ui && { ui: tool.ui }),
@@ -76,10 +78,10 @@ export function createManifest(
       ...(tool.outcome && { outcome: tool.outcome }),
       ...(tool.annotations && { annotations: tool.annotations }),
       taintPolicy: taintPolicyOf(tool),
-      ...(tool.prefetch && { prefetch: { when: tool.prefetch.when } }),
-      ...(tool.actions && {
+      ...('prefetch' in tool && tool.prefetch && { prefetch: { when: tool.prefetch.when } }),
+      ...('actions' in tool && tool.actions && {
         actions: Object.fromEntries(
-          Object.entries(tool.actions).map(([name, action]) => [
+          Object.entries((tool as DefinedTool).actions!).map(([name, action]) => [
             name,
             {
               input: toJsonSchema(action.input),

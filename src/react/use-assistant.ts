@@ -90,6 +90,9 @@ export interface AssistantOptions<M extends UIMessage>
   ) => void;
   /** A send that couldn't go out, and why. */
   onRefused?: (reason: AssistantRefusal) => void;
+  /** Runs before a turn goes out, e.g. to check settings or prepare what
+   * `body` reads. Resolve `false` to keep the turn (and the message box). */
+  beforeSend?: (turn: { text: string; toolChoice?: string }) => boolean | Promise<boolean>;
   /** Each turn as it goes out, e.g. for analytics. */
   onSend?: (turn: { text: string; toolChoice?: string }) => void;
 }
@@ -224,6 +227,8 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
       return false;
     }
     if (!text.trim() && !turn.files?.length) return false;
+    const { beforeSend } = latest.current;
+    if (beforeSend && !(await beforeSend({ text, toolChoice: turn.toolChoice }))) return false;
     setSuggestions(undefined);
     setLastToolChoice(turn.toolChoice);
     if (messages.length === 0 && !titleRef.current) session.setChatTitle(chatTitle(text, options.titleLength));

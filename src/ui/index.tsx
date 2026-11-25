@@ -103,6 +103,24 @@ export {
 } from './chrome.js';
 export { AssistantPanel, type AssistantPanelProps } from './panel.js';
 export { AssistantInspector } from './inspector.js';
+export {
+  MentionChip,
+  MessageComposer,
+  PastedSnippetCard,
+  SuggestionChips,
+  type ComposerCommandItem,
+  type MentionLook,
+  type MessageComposerProps,
+  type SuggestionChip,
+} from './composer.js';
+export {
+  Attachment,
+  AttachmentInfo,
+  AttachmentPreview,
+  AttachmentRemove,
+  Attachments,
+  type AttachmentVariant,
+} from './attachments.js';
 export { ApprovalCard, OptionList, QuestionFlow, TextPrompt } from './decisions.js';
 export { DataTable, LinkList, Plan, Stats } from './information.js';
 export { Chart, Citations, CodeDiff, ImageGallery, diffLines } from './visual.js';

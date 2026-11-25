@@ -1,7 +1,19 @@
 import { useEffect, useMemo } from 'react';
 import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import type { Manifest } from '../core/manifest.js';
-import { fillTemplate, isTemplateComplete } from '../core/template.js';
+import { fillTemplate, isTemplateComplete, readPath } from '../core/template.js';
+import type { EffectTag } from '../core/tool.js';
+
+const isManifest = (source: Manifest | ToolEffectMap): source is Manifest =>
+  (source as Manifest).version === 1 && Array.isArray((source as Manifest).tools);
+
+/** Whether a tag's conditions hold for the call. */
+function applies(effect: EffectTag, data: unknown) {
+  if (typeof effect === 'string') return true;
+  const matches = (conditions: Record<string, unknown>) =>
+    Object.entries(conditions).map(([path, value]) => readPath(data, path) === value);
+  return matches(effect.when ?? {}).every(Boolean) && !matches(effect.unless ?? {}).some(Boolean);
+}
 
 /** For each effect tag (the part before `:`), the query key it refreshes.
  * `arg` is what follows the colon, e.g. the list id in `bookmark-list:42`. */
@@ -18,20 +30,25 @@ interface MessageLike {
   }[];
 }
 
+/** Effect tags by tool name, for a server whose tools aren't in a manifest. */
+export type ToolEffectMap = Record<string, EffectTag[]>;
+
 /**
  * Refreshes the queries a finished tool call changed, from the `effects`
- * tags in the manifest, once per call. Replaces "after this tool, refresh
- * that data" lists written by hand.
+ * tags in the manifest (or a `{ tool: tags }` map), once per call. Replaces
+ * "after this tool, refresh that data" lists written by hand.
  */
 export function createToolEffects(
   queryClient: QueryClient,
-  manifest: Manifest,
+  source: Manifest | ToolEffectMap,
   tags: TagQueries,
 ) {
-  const effects = new Map(
-    manifest.tools
-      .filter((tool) => tool.effects?.invalidates.length)
-      .map((tool) => [tool.name, tool.effects!.invalidates]),
+  const effects = new Map<string, EffectTag[]>(
+    isManifest(source)
+      ? source.tools
+          .filter((tool) => tool.effects?.invalidates.length)
+          .map((tool) => [tool.name, tool.effects!.invalidates])
+      : Object.entries(source),
   );
   const applied = new Set<string>();
 
@@ -49,7 +66,9 @@ export function createToolEffects(
         if (!templates) continue;
         applied.add(part.toolCallId);
         const data = { input: part.input, output: part.output };
-        for (const template of templates) {
+        for (const effect of templates) {
+          if (!applies(effect, data)) continue;
+          const template = typeof effect === 'string' ? effect : effect.tag;
           if (!isTemplateComplete(template, data)) continue;
           const tag = fillTemplate(template, data);
           const [base, ...rest] = tag.split(':');
@@ -78,7 +97,7 @@ export function createToolEffects(
  * changes. Calls already finished on mount are skipped. */
 export function useToolEffects(
   messages: readonly MessageLike[],
-  manifest: Manifest,
+  manifest: Manifest | ToolEffectMap,
   tags: TagQueries,
 ) {
   const queryClient = useQueryClient();

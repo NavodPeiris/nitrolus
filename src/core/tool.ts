@@ -83,9 +83,16 @@ export interface ToolUi {
 export interface ToolEffects {
   /** Data a finished call changed, as tags such as `bookmarks` or
    * `bookmark-list:{{output.listId}}`. The client maps tags to the queries
-   * to refresh. */
-  invalidates: string[];
+   * to refresh. A tag whose placeholder has no value is skipped; an object
+   * tag applies only `when` its paths have those values, and not `unless`. */
+  invalidates: EffectTag[];
 }
+
+/** An effect tag, or one with conditions on the call, e.g.
+ * `{ tag: 'decks', when: { 'output.success': true }, unless: { 'output.action': 'list' } }`. */
+export type EffectTag =
+  | string
+  | { tag: string; when?: Record<string, unknown>; unless?: Record<string, unknown> };
 
 /** Everything about a tool that isn't code: what the manifest carries to the
  * client. */

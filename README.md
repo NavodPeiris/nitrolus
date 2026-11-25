@@ -173,6 +173,7 @@ page sends. Render it in development only.
 | `commands` | The `/` commands; `prefill(text, toolChoice)` picks one by name |
 | `attachments: { policy, upload, toolChoice }` | Check, read and upload files before the turn goes out |
 | `emptyReply`, `busy`, `sendAutomaticallyWhen` | Retry empty replies; hold sends while a question waits for its answer; continue after tool answers |
+| `beforeSend` | Check or prepare a turn before it goes out; resolve `false` to keep it |
 | `onSend`, `onData`, `onFinish`, `onFailure` | Analytics, data parts, each turn's `outcome`, failures with a `retry` |
 
 It returns the chat state (`messages`, `status`, `isStreaming`, `uploading`,
@@ -637,6 +638,17 @@ const { ToolPart, isGrouped } = createToolRegistry<ToolTypes>(
 Every call has the same lifecycle (`status`): `streaming-input`, `running` or
 `awaiting-answer`, then `done`, `failed` or `denied`.
 
+**Your own tool runtime?** Describe each tool as a `ToolContract` (name,
+description, input, and optionally output, `ui`, `effects`, `command`) and
+serve `createManifest(contracts)`: no `defineTool` needed. Wording a template
+can't express goes in the registry's `labels`, by tool:
+`createToolRegistry(manifest, renderers, { labels: { bookmark: ({ status, input }) => ... } })`.
+
+**Effects** refresh what a finished call changed. A tag can carry conditions,
+`{ tag: 'decks', when: { 'output.success': true }, unless: { 'output.action': 'list' } }`,
+and a tag whose `{{placeholder}}` has no value is skipped. Without a manifest,
+pass `useToolEffects` (or `createToolEffects`) a plain `{ tool: tags }` map.
+
 Calls waiting for approval show `Approval` (`ToolApproval` from `nitrolus/ui`); pass `onApprove` to `ToolPart`.
 
 **Other frameworks:**
@@ -662,7 +674,11 @@ Ready-made pieces for a chat thread, styled on the `--nl-*` variables:
 - `ResultTable` (sorting, show more, copy as cells, rows that appear while the model streams) and `readTable` for half-streamed input;
 - `SingleChoiceQuestion`, `MultiChoiceQuestion`, `TextQuestion`;
 - `StatusLine`, `StepsGroup` with `uniqueSteps`, `ThinkingIndicator` and `TypingDots`;
-- `ChatHeader`, `chatHeaderActions`, `ChatEmptyState` and `ChatOutputs` for the panel around them.
+- `ChatHeader`, `chatHeaderActions`, `ChatEmptyState` and `ChatOutputs` for the panel around them;
+- `MessageComposer`: the message box, with `/` commands and `@` mentions (menu and chips), pasted code and markdown as cards (coloured through the kit's `codeLines`), attached files, dictation (`useSpeechInput` from `nitrolus/react`) and Stop while a reply streams; `SuggestionChips`, `MentionChip` and `PastedSnippetCard` on their own;
+- `Attachments` with `Attachment`, `AttachmentPreview`, `AttachmentInfo` and `AttachmentRemove` (grid, inline or list); private files resolve through the kit's `useAttachmentUrl`.
+
+The composer and attachments keep their defaults in `@layer nitrolus`, so an app's own classes for their parts always win over them.
 
 `nitrolus/openui/explainer/react` adds `explainerLibrary`, an OpenUI catalog for interactive explanations of data: tables with row tones, charts, Venn diagrams, steps, quizzes and controls, with `@Join` and `@GroupBy`. Load `nitrolus/openui/explainer.css` with it.
 
