@@ -1,0 +1,155 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ab-kit" content="three">
+<title>k-means clustering in 3D, step by step</title>
+</head>
+<body>
+<main id="stage">How k-means assigns points to the nearest centre, then moves each centre to the middle of its cluster, repeating until nothing changes.</main>
+<script type="application/json" id="ab-scenes">{
+  "version": 1,
+  "title": "k-means clustering in 3D",
+  "takeaway": "k-means alternates two steps: assign each point to its nearest centre, then move each centre to the mean of its points. Repeat until the assignments stop changing.",
+  "objects": [
+    { "id": "pts", "type": "table", "title": "Points (illustrative)", "alias": "p",
+      "columns": [{"name":"x","type":"number"},{"name":"y","type":"number"},{"name":"z","type":"number"}],
+      "rows": [[1.0,1.2,0.8],[1.4,0.7,1.3],[0.6,1.6,1.1],[1.2,1.1,1.7],
+               [5.2,1.1,0.9],[5.6,0.6,1.4],[4.8,1.5,1.0],[5.4,1.2,1.6],
+               [1.1,5.3,1.2],[0.7,5.7,0.8],[1.5,4.9,1.4],[1.0,5.1,1.8]] },
+    { "id": "view", "type": "three", "title": "3D point cloud and centres", "height": 420 },
+    { "id": "sql", "type": "code", "language": "text",
+      "code": "1. pick k starting centres\n2. assign each point to nearest centre\n3. move each centre to the mean of its points\n4. repeat 2-3 until assignments stop changing" }
+  ],
+  "scenes": [
+    { "caption": "Here are 12 points in 3D (illustrative data). They form three loose groups, but k-means does not know that yet.",
+      "show": ["view","pts"],
+      "actions": [{"do":"call","target":"view","fn":"drawPoints"}] },
+    { "caption": "We choose k = 3 and drop three starting centres at arbitrary spots. The starting positions matter: a different start can give a different result.",
+      "show": ["view","sql"],
+      "actions": [{"do":"call","target":"view","fn":"drawCentres"},{"do":"lines","target":"sql","lines":[1]}] },
+    { "caption": "Step 1, assign: every point joins the centre it is nearest to. The colours show the three clusters as they stand right now.",
+      "show": ["view","sql"],
+      "actions": [{"do":"call","target":"view","fn":"assign"},{"do":"lines","target":"sql","lines":[2]}] },
+    { "caption": "Step 2, update: each centre moves to the average position of the points assigned to it. The centres slide toward the middle of their clusters.",
+      "show": ["view","sql"],
+      "actions": [{"do":"call","target":"view","fn":"update"},{"do":"lines","target":"sql","lines":[3]}] },
+    { "caption": "Assign again with the moved centres. Some points may switch cluster, which is exactly why we repeat the two steps.",
+      "show": ["view","sql"],
+      "actions": [{"do":"call","target":"view","fn":"assign"},{"do":"lines","target":"sql","lines":[4]}] },
+    { "caption": "Update once more. The centres barely move now, a sign the clusters are settling.",
+      "show": ["view","sql"],
+      "actions": [{"do":"call","target":"view","fn":"update"}] },
+    { "caption": "One last assign-and-update pair changes nothing: the assignments are stable, so k-means has converged. Each centre now sits in the middle of its group.",
+      "show": ["view","sql"],
+      "actions": [{"do":"call","target":"view","fn":"converge"},{"do":"lines","target":"sql","lines":[4]}] }
+  ]
+}</script>
+<script>
+(function () {
+  var POINTS = [
+    [1.0,1.2,0.8],[1.4,0.7,1.3],[0.6,1.6,1.1],[1.2,1.1,1.7],
+    [5.2,1.1,0.9],[5.6,0.6,1.4],[4.8,1.5,1.0],[5.4,1.2,1.6],
+    [1.1,5.3,1.2],[0.7,5.7,0.8],[1.5,4.9,1.4],[1.0,5.1,1.8]
+  ];
+  var START = [[3.5,3.5,3.5],[2.0,0.5,0.5],[0.5,2.0,2.5]];
+  var COLORS = ['--ab-chart-1','--ab-chart-2','--ab-chart-3'];
+
+  function dist2(a,b){var dx=a[0]-b[0],dy=a[1]-b[1],dz=a[2]-b[2];return dx*dx+dy*dy+dz*dz;}
+  function nearest(p,cs){var best=0,bd=Infinity;for(var i=0;i<cs.length;i++){var d=dist2(p,cs[i]);if(d<bd){bd=d;best=i;}}return best;}
+  function assignAll(cs){return POINTS.map(function(p){return nearest(p,cs);});}
+  function updateCentres(cs,asg){
+    var sums=cs.map(function(){return [0,0,0,0];});
+    for(var i=0;i<POINTS.length;i++){var c=asg[i],s=sums[c];s[0]+=POINTS[i][0];s[1]+=POINTS[i][1];s[2]+=POINTS[i][2];s[3]++;}
+    return cs.map(function(c,i){var s=sums[i];return s[3]?[s[0]/s[3],s[1]/s[3],s[2]/s[3]]:c;});
+  }
+
+  function makeState(){
+    var cs = START.map(function(c){return c.slice();});
+    return { centres: cs, assign: assignAll(cs), phase: 'start' };
+  }
+
+  function colorFor(i){ return COLORS[i % COLORS.length]; }
+
+  AB.register('drawPoints', async function (ctx) {
+    var st = ctx.state;
+    if (!st.kmeans) st.kmeans = makeState();
+    ctx.three.view({ x: 3, y: 3, z: 3 }, 14);
+    ctx.three.axes({ x: 'x', y: 'y', z: 'z' }, 6);
+    st.ptsHandle = ctx.three.points(POINTS, { color: '--ab-muted', size: 0.16 });
+    ctx.three.describe('12 points in 3D forming three loose groups.');
+  });
+
+  AB.register('drawCentres', async function (ctx) {
+    var st = ctx.state;
+    if (!st.kmeans) st.kmeans = makeState();
+    if (!st.ptsHandle) st.ptsHandle = ctx.three.points(POINTS, { color: '--ab-muted', size: 0.16 });
+    st.centreHandle = ctx.three.points(st.kmeans.centres, { color: '--ab-accent', size: 0.34 });
+    ctx.three.describe('Three starting centres placed at arbitrary positions.');
+  });
+
+  AB.register('assign', async function (ctx) {
+    var st = ctx.state;
+    if (!st.kmeans) st.kmeans = makeState();
+    if (!st.ptsHandle) st.ptsHandle = ctx.three.points(POINTS, { color: '--ab-muted', size: 0.16 });
+    if (!st.centreHandle) st.centreHandle = ctx.three.points(st.kmeans.centres, { color: '--ab-accent', size: 0.34 });
+    st.kmeans.assign = assignAll(st.kmeans.centres);
+    st.kmeans.phase = 'assign';
+    st.ptsHandle.setColors(st.kmeans.assign.map(colorFor));
+    ctx.three.describe('Points coloured by the centre they are nearest to.');
+  });
+
+  AB.register('update', async function (ctx) {
+    var st = ctx.state;
+    if (!st.kmeans) st.kmeans = makeState();
+    if (!st.ptsHandle) st.ptsHandle = ctx.three.points(POINTS, { color: '--ab-muted', size: 0.16 });
+    if (!st.centreHandle) st.centreHandle = ctx.three.points(st.kmeans.centres, { color: '--ab-accent', size: 0.34 });
+    var next = updateCentres(st.kmeans.centres, st.kmeans.assign);
+    st.kmeans.centres = next;
+    st.kmeans.phase = 'update';
+    st.centreHandle.moveTo(next, 600);
+    await ctx.wait(650);
+    ctx.three.describe('Each centre moved to the mean of its assigned points.');
+  });
+
+  AB.register('converge', async function (ctx) {
+    var st = ctx.state;
+    if (!st.kmeans) st.kmeans = makeState();
+    if (!st.ptsHandle) st.ptsHandle = ctx.three.points(POINTS, { color: '--ab-muted', size: 0.16 });
+    if (!st.centreHandle) st.centreHandle = ctx.three.points(st.kmeans.centres, { color: '--ab-accent', size: 0.34 });
+    var asg = assignAll(st.kmeans.centres);
+    st.kmeans.assign = asg;
+    st.ptsHandle.setColors(asg.map(colorFor));
+    st.centreHandle.moveTo(updateCentres(st.kmeans.centres, asg), 500);
+    await ctx.wait(550);
+    ctx.three.describe('Assignments are stable: k-means has converged.');
+  }, { fallback: async function (ctx) {
+    var st = ctx.state;
+    if (!st.kmeans) st.kmeans = makeState();
+    var svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 300 300');
+    svg.setAttribute('width','100%'); svg.setAttribute('height','100%');
+    var scale = 40, ox = 40, oy = 260;
+    function proj(p){ return [ox + p[0]*scale, oy - p[1]*scale]; }
+    POINTS.forEach(function(p,i){
+      var c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      var xy = proj(p);
+      c.setAttribute('cx',xy[0]); c.setAttribute('cy',xy[1]); c.setAttribute('r',5);
+      c.style.fill = 'var(' + colorFor(st.kmeans.assign[i]) + ')';
+      svg.appendChild(c);
+    });
+    st.kmeans.centres.forEach(function(p){
+      var xy = proj(p);
+      var r = document.createElementNS('http://www.w3.org/2000/svg','rect');
+      r.setAttribute('x',xy[0]-6); r.setAttribute('y',xy[1]-6);
+      r.setAttribute('width',12); r.setAttribute('height',12);
+      r.style.fill = 'var(--ab-accent)';
+      svg.appendChild(r);
+    });
+    ctx.stage.appendChild(svg);
+  }});
+
+  AB.present(document.getElementById('stage'));
+})();
+</script>
+
+</body></html>

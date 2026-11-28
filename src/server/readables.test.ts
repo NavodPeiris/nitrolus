@@ -67,7 +67,7 @@ describe('withChatContext', () => {
 
   it('leaves the messages alone when there is nothing to add', () => {
     expect(withChatContext(history)).toEqual(history);
-    expect(pageContextBlock([undefined, false])).toBeUndefined();
+    expect(pageContextBlock([undefined, false] as never)).toBeUndefined();
     expect(pageStateBlock([])).toBeUndefined();
   });
 });

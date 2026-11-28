@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL aggregations</title>
+</head>
+<body>
+<main id="stage">SQL aggregations: COUNT, SUM, AVG, MIN and MAX turn many rows into one answer; GROUP BY gives one answer per group.</main>
+<script type="application/json" id="ab-scenes">
+{
+  "version": 1,
+  "format": "film",
+  "title": "SQL aggregations",
+  "takeaway": "Many rows in, one answer out. GROUP BY gives one answer per group: {rows:by_region} regions here.",
+  "ideas": ["An aggregate turns many rows into one value.", "GROUP BY gives one value per group: {rows:by_region} here."],
+  "pitfall": "AVG divides by the rows that have a value, so NULLs change the average.",
+  "objects": [
+    { "id": "orders", "type": "table", "alias": "o", "title": "orders", "columns": ["region:text", "amount:int"],
+      "rows": [["North", 120], ["North", 80], ["South", 150], ["South", 80], ["East", 40]] },
+    { "id": "n", "type": "table", "title": "COUNT(*)", "derive": { "op": "group", "source": "orders", "by": [], "aggs": [{ "fn": "count", "as": "orders" }] } },
+    { "id": "total", "type": "table", "title": "SUM(amount)", "derive": { "op": "group", "source": "orders", "by": [], "aggs": [{ "fn": "sum", "col": "amount", "as": "total" }] } },
+    { "id": "mean", "type": "table", "title": "AVG(amount)", "derive": { "op": "group", "source": "orders", "by": [], "aggs": [{ "fn": "avg", "col": "amount", "as": "average" }] } },
+    { "id": "range", "type": "table", "title": "MIN and MAX", "derive": { "op": "group", "source": "orders", "by": [], "aggs": [{ "fn": "min", "col": "amount", "as": "smallest" }, { "fn": "max", "col": "amount", "as": "largest" }] } },
+    { "id": "by_region", "type": "table", "title": "SUM per region", "derive": { "op": "group", "source": "orders", "by": ["region"], "aggs": [{ "fn": "sum", "col": "amount", "as": "total" }] } },
+    { "id": "bars", "type": "chart", "source": "by_region", "x": "region", "y": "total", "title": "Total per region" },
+    { "id": "q_count", "type": "code", "language": "sql", "code": "SELECT COUNT(*) FROM orders;" },
+    { "id": "q_sum", "type": "code", "language": "sql", "code": "SELECT SUM(amount) FROM orders;" },
+    { "id": "q_avg", "type": "code", "language": "sql", "code": "SELECT AVG(amount) FROM orders;" },
+    { "id": "q_range", "type": "code", "language": "sql", "code": "SELECT MIN(amount), MAX(amount)\nFROM orders;" },
+    { "id": "q_group", "type": "code", "language": "sql", "code": "SELECT region, SUM(amount)\nFROM orders\nGROUP BY region;" }
+  ],
+  "scenes": [
+    { "title": "Many rows, one answer", "caption": "Five orders. Each aggregate squeezes them into one value.", "show": ["orders"], "actions": [] },
+    { "title": "COUNT: how many rows?", "caption": "One for every row.", "show": ["n", "q_count"],
+      "actions": [{ "do": "build", "target": "n" }], "answer": { "text": "{row:n:orders:1}", "label": "rows" } },
+    { "title": "SUM adds them up", "caption": "Every amount, added together.", "show": ["total", "q_sum"],
+      "actions": [{ "do": "build", "target": "total", "say": "120 + 80 + 150 + 80 + 40 makes {row:total:total:1}." }], "answer": { "text": "{row:total:total:1}", "label": "in total" },
+      "why": "SUM needs numbers: it adds a column, while COUNT only counts rows." },
+    { "title": "AVG: the typical order", "caption": "The total shared evenly across the rows.", "show": ["mean", "q_avg"],
+      "actions": [{ "do": "build", "target": "mean" }], "answer": { "text": "{row:mean:average:1}", "label": "per order" } },
+    { "title": "MIN and MAX: the extremes", "caption": "The smallest and the largest amount.", "show": ["range", "q_range"],
+      "actions": [{ "do": "build", "target": "range" }], "answer": { "text": "{row:range:smallest:1} to {row:range:largest:1}", "label": "smallest to largest" } },
+    { "title": "GROUP BY: one answer per group", "caption": "The same SUM, once for each region.", "show": ["bars", "q_group"],
+      "actions": [{ "do": "build", "target": "bars" }], "answer": { "text": "{rows:by_region}", "label": "regions, one total each" } }
+  ]
+}
+</script>
+<script>AB.present(document.getElementById('stage'));</script>
+</body>
+</html>

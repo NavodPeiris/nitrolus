@@ -1,5 +1,9 @@
 import type { ArtifactStore } from './store.js';
 
+/** Most steps an explainer reports: the kit's scene limit (kept in step
+ * with `MAX_PLAYBACK_STEPS` in the React viewer, which the server can't import). */
+const MAX_PLAYBACK_STEPS = 14;
+
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -64,26 +68,46 @@ export const VIEWER_SHELL_HEADERS = {
  * `sandbox="allow-scripts"` (so it runs in an opaque origin). It receives
  * the page from the parent, shows it in a second sandboxed frame, relays
  * theme changes, and reports `ready`, `blocked` or `theme-state`.
+ *
+ * A scene-script explainer's `playback` (numbers and booleans only) is
+ * validated and relayed up; when the app's init said `playbackHost`, the
+ * shell answers once with `playback-host` so the page hides its own
+ * progress, and relays validated `playback-command`s (seek, toggle) down.
  */
-export function viewerShellHtml({ namespace = 'nitrolus-artifact', maxBytes = 1024 * 1024 }: { namespace?: string; maxBytes?: number } = {}) {
+export function viewerShellHtml({
+  namespace = 'nitrolus-artifact',
+  maxBytes = 1024 * 1024,
+  maxSteps = MAX_PLAYBACK_STEPS,
+}: { namespace?: string; maxBytes?: number; maxSteps?: number } = {}) {
   const ns = namespace;
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Artifact</title>
 <style>html,body{margin:0;height:100%;background:transparent}iframe{border:0;width:100%;height:100%;display:block}</style></head>
 <body><script>(function(){
-var frame=null,channel=null,loads=0;
+var frame=null,channel=null,loads=0,host=false,steps=0;
 function up(m){m.channel=channel;window.parent.postMessage(m,'*')}
+function int(v,min,max){return typeof v==='number'&&Math.floor(v)===v&&v>=min&&v<=max}
 window.addEventListener('message',function(e){
   var d=e.data;if(!d||typeof d!=='object')return;
   if(e.source===window.parent&&d.type==='${ns}:init'&&!frame){
-    if(typeof d.channel!=='string'||typeof d.html!=='string'||d.html.length>${maxBytes}||(d.title&&String(d.title).length>250))return;
-    channel=d.channel;var theme=d.theme==='dark'?'dark':'light';
+    if(typeof d.channel!=='string'||typeof d.html!=='string'||d.html.length>${maxBytes}||(d.title&&String(d.title).length>250)||(d.playbackHost!==undefined&&typeof d.playbackHost!=='boolean'))return;
+    channel=d.channel;host=d.playbackHost===true;var theme=d.theme==='dark'?'dark':'light';
     frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('referrerpolicy','no-referrer');
     frame.name=d.themeable?'${ns}-theme-'+theme:'';frame.title=d.title?String(d.title):'Artifact';
     frame.addEventListener('load',function(){loads++;if(loads>1)up({type:'${ns}:blocked',reason:'navigation'});else up({type:'${ns}:ready'})});
     frame.srcdoc=d.html;document.body.appendChild(frame);return;
   }
   if(e.source===window.parent&&d.type==='${ns}:theme'&&frame&&d.channel===channel){frame.contentWindow.postMessage({type:'${ns}:theme',theme:d.theme==='dark'?'dark':'light'},'*');return}
+  if(e.source===window.parent&&d.type==='${ns}:playback-command'&&frame&&d.channel===channel&&steps){
+    if(d.command==='toggle')frame.contentWindow.postMessage({type:'${ns}:playback-command',command:'toggle'},'*');
+    else if(d.command==='seek'&&int(d.step,0,steps-1))frame.contentWindow.postMessage({type:'${ns}:playback-command',command:'seek',step:d.step},'*');
+    return;
+  }
+  if(frame&&e.source===frame.contentWindow&&d.type==='${ns}:playback'){
+    if(!int(d.steps,1,${maxSteps})||!int(d.step,0,d.steps-1)||typeof d.progress!=='number'||!(d.progress>=0&&d.progress<=1)||typeof d.playing!=='boolean'||typeof d.ended!=='boolean')return;
+    if(!steps&&host)frame.contentWindow.postMessage({type:'${ns}:playback-host'},'*');
+    steps=d.steps;up({type:'${ns}:playback',steps:d.steps,step:d.step,progress:d.progress,playing:d.playing,ended:d.ended});return;
+  }
   if(frame&&e.source===frame.contentWindow&&d.type==='${ns}:theme-state'){up({type:'${ns}:theme-state',theme:d.theme==='dark'?'dark':'light',locked:d.locked===true})}
 });
 document.addEventListener('securitypolicyviolation',function(e){if(/frame-src|child-src/.test(e.violatedDirective))up({type:'${ns}:blocked',reason:'policy'})});

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How SQL runs a query</title>
+</head>
+<body>
+<main id="stage">How SQL runs a query: FROM, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT (illustrative data)</main>
+<script type="application/json" id="ab-scenes">
+{
+  "version": 1,
+  "title": "How SQL runs a query",
+  "takeaway": "SQL runs FROM, then WHERE, GROUP BY, HAVING, SELECT, ORDER BY and LIMIT, not the order you write them. WHERE filters rows before grouping; HAVING filters groups after.",
+  "objects": [
+    { "id": "orders", "type": "table", "title": "orders", "alias": "o",
+      "columns": [ { "name": "id", "type": "int" }, { "name": "region", "type": "text" }, { "name": "status", "type": "text" }, { "name": "amount", "type": "int" } ],
+      "rows": [[1, "North", "paid", 120], [2, "South", "paid", 80], [3, "North", "refunded", 200], [4, "East", "paid", 310], [5, "South", "paid", 150], [6, "North", "paid", 90], [7, "East", "refunded", 40], [8, "West", "paid", 60], [9, "South", "paid", 220], [10, "West", "paid", 75]] },
+    { "id": "sql", "type": "code", "language": "sql", "title": "The query, as written",
+      "code": "SELECT region, COUNT(*) AS orders, SUM(amount) AS revenue\nFROM orders\nWHERE status = 'paid'\nGROUP BY region\nHAVING SUM(amount) > 200\nORDER BY revenue DESC\nLIMIT 2;" },
+    { "id": "paid", "type": "table", "title": "After WHERE",
+      "derive": { "op": "filter", "source": "orders", "where": { "col": "status", "op": "=", "value": "paid" } } },
+    { "id": "grouped", "type": "table", "title": "After GROUP BY",
+      "derive": { "op": "group", "source": "paid", "by": ["region"], "aggs": [ { "fn": "count", "as": "orders" }, { "fn": "sum", "col": "amount", "as": "revenue" } ] } },
+    { "id": "kept", "type": "table", "title": "After HAVING",
+      "derive": { "op": "filter", "source": "grouped", "where": { "col": "revenue", "op": ">", "value": 200 } } },
+    { "id": "ranked", "type": "table", "title": "After ORDER BY",
+      "derive": { "op": "sort", "source": "kept", "by": [ { "col": "revenue", "dir": "desc" } ] } },
+    { "id": "top", "type": "table", "title": "After LIMIT 2",
+      "derive": { "op": "limit", "source": "ranked", "n": 2 } }
+  ],
+  "scenes": [
+    { "title": "FROM comes first", "caption": "You write SELECT first, but the database starts somewhere else: FROM, the table the rows come from.",
+      "show": ["sql", "orders"],
+      "actions": [ { "do": "lines", "target": "sql", "lines": [2] } ] },
+    { "title": "WHERE filters rows", "caption": "WHERE runs next and filters single rows: refunded orders are gone before any grouping happens.",
+      "show": ["sql", "orders", "paid"],
+      "actions": [
+        { "do": "lines", "target": "sql", "lines": [3] },
+        { "do": "highlight", "target": "orders", "where": { "col": "status", "op": "!=", "value": "paid" }, "tone": "drop" },
+        { "do": "build", "target": "paid" } ] },
+    { "title": "GROUP BY makes groups", "caption": "GROUP BY collapses the remaining rows into one row per region, and the aggregates are computed per group.",
+      "show": ["sql", "paid", "grouped"],
+      "actions": [
+        { "do": "lines", "target": "sql", "lines": [4, 1] },
+        { "do": "build", "target": "grouped" } ] },
+    { "title": "HAVING filters groups", "caption": "HAVING filters groups, not rows. It can use SUM(amount) because the groups now exist; WHERE couldn't.",
+      "show": ["sql", "grouped", "kept"],
+      "actions": [
+        { "do": "lines", "target": "sql", "lines": [5] },
+        { "do": "highlight", "target": "grouped", "where": { "col": "revenue", "op": "<=", "value": 200 }, "tone": "drop" },
+        { "do": "build", "target": "kept" } ] },
+    { "title": "ORDER BY sorts", "caption": "ORDER BY sorts what's left. It can use the alias revenue, because SELECT has already named it.",
+      "show": ["sql", "kept", "ranked"],
+      "actions": [
+        { "do": "lines", "target": "sql", "lines": [6] },
+        { "do": "build", "target": "ranked" } ] },
+    { "title": "LIMIT keeps the top rows", "caption": "LIMIT runs last and keeps the first {rows:top} rows: the two regions with the most paid revenue.",
+      "show": ["sql", "ranked", "top"],
+      "actions": [
+        { "do": "lines", "target": "sql", "lines": [7] },
+        { "do": "build", "target": "top" },
+        { "do": "focus", "target": "top" } ] }
+  ]
+}
+</script>
+<script>
+AB.present(document.getElementById('stage'));
+</script>
+</body>
+</html>

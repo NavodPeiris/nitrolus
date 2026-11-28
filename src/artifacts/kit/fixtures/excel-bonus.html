@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>An IF formula, cell by cell</title>
+</head>
+<body>
+<main id="stage">How an Excel IF formula fills a bonus column, one row at a time (illustrative data)</main>
+<script type="application/json" id="ab-scenes">
+{
+  "version": 1,
+  "title": "An IF formula, cell by cell",
+  "takeaway": "Excel evaluates a formula once per row, reading that row's cells: =IF(D2>60000, D2*10%, 0) pays 10% only where the salary passes the threshold.",
+  "objects": [
+    { "id": "staff", "type": "table", "title": "Salaries", "dataset": "employees", "alias": "e", "columns": ["id", "name", "dept_id", "salary"], "rows": [0, 1, 2, 4, 6, 9], "look": "sheet" },
+    { "id": "bonus", "type": "table", "title": "With a bonus column",
+      "derive": { "op": "compute", "source": "staff", "as": "bonus",
+        "expr": { "case": [ { "when": { "col": "salary", "op": ">", "value": 60000 }, "then": { "fn": "*", "args": [ { "col": "salary" }, 0.1 ] } } ], "else": 0 } } },
+    { "id": "total", "type": "table", "title": "Bonus pool",
+      "derive": { "op": "group", "source": "bonus", "by": [], "aggs": [ { "fn": "sum", "col": "bonus", "as": "pool" }, { "fn": "count", "as": "people" } ] } }
+  ],
+  "scenes": [
+    { "title": "The sheet", "caption": "Each row is one employee; column D holds the salary the formula will read.", "show": ["staff"],
+      "actions": [ { "do": "highlight", "target": "staff", "columns": ["salary"], "tone": "accent" } ] },
+    { "title": "One formula, every row", "caption": "The formula is written once and filled down: in row 3 it reads D3, in row 4 it reads D4.", "show": ["bonus"],
+      "actions": [ { "do": "build", "target": "bonus", "mode": "stepwise" } ] },
+    { "title": "The threshold", "caption": "Only salaries above 60,000 get 10%; the rest fall through to the IF's last argument, 0.", "show": ["bonus"],
+      "actions": [ { "do": "highlight", "target": "bonus", "where": { "col": "bonus", "op": "=", "value": 0 }, "tone": "drop" },
+                   { "do": "note", "target": "bonus", "row": 1, "text": "58,000 is not above 60,000, so Ben's bonus is 0.", "tone": "warn" } ] },
+    { "title": "Add it up", "caption": "A SUM over the new column gives the bonus pool for {rows:bonus} people.", "show": ["bonus", "total"],
+      "actions": [ { "do": "build", "target": "total" } ] }
+  ]
+}
+</script>
+<script>AB.present(document.getElementById('stage'));</script>
+</body>
+</html>

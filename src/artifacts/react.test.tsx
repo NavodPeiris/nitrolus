@@ -11,11 +11,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ToolCall } from "../client/resolver.js";
 import {
   ArtifactFrame,
+  ArtifactPlaybackTimeline,
   ArtifactViewer,
   ArtifactViewerToolbar,
   artifactCard,
   artifactFileName,
+  readArtifactPlayback,
   useArtifactViewerState,
+  type ArtifactPlaybackCommand,
 } from "./react.js";
 
 afterEach(() => {
@@ -113,6 +116,99 @@ describe("ArtifactFrame", () => {
       );
     });
     expect(onThemeState).toHaveBeenCalledWith({ theme: "dark", locked: true });
+  });
+});
+
+describe("explainer playback", () => {
+  const playback = { steps: 4, step: 1, progress: 0.5, playing: true, ended: false };
+
+  it("asks the page for its progress only when the app shows it, relays valid playback and sends commands on the channel", () => {
+    const onPlayback = vi.fn();
+    const command: { current: ((c: ArtifactPlaybackCommand) => void) | undefined } = {
+      current: undefined,
+    };
+    const { container } = render(
+      <ArtifactFrame
+        html="<p>hi</p>"
+        title="Joins"
+        theme="light"
+        shellUrl="/shell"
+        onPlayback={onPlayback}
+        playbackCommand={command}
+      />,
+    );
+    const frame = frameOf(container);
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    fireEvent.load(frame);
+    const init = post.mock.calls[0][0] as { channel: string; playbackHost: boolean };
+    expect(init.playbackHost).toBe(true);
+    const send = (data: Record<string, unknown>) =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            origin: "null",
+            source: frame.contentWindow,
+            data: { channel: init.channel, ...data },
+          }),
+        );
+      });
+    send({ type: "nitrolus-artifact:playback", ...playback, caption: "page text" });
+    expect(onPlayback).toHaveBeenCalledWith(playback);
+    // Out of range, or not numbers and booleans: dropped.
+    send({ type: "nitrolus-artifact:playback", ...playback, step: 4 });
+    send({ type: "nitrolus-artifact:playback", ...playback, steps: 99 });
+    send({ type: "nitrolus-artifact:playback", ...playback, progress: 2 });
+    send({ type: "nitrolus-artifact:playback", ...playback, playing: "yes" });
+    expect(onPlayback).toHaveBeenCalledTimes(1);
+
+    expect(command.current).toBeUndefined();
+    send({ type: "nitrolus-artifact:ready" });
+    command.current!({ command: "seek", step: 2 });
+    expect(post).toHaveBeenLastCalledWith(
+      { type: "nitrolus-artifact:playback-command", channel: init.channel, command: "seek", step: 2 },
+      "*",
+    );
+  });
+
+  it("leaves the page its own progress when the app shows no timeline", () => {
+    const { container } = render(
+      <ArtifactFrame html="<p>hi</p>" title="Plan" theme="light" shellUrl="/shell" />,
+    );
+    const frame = frameOf(container);
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    fireEvent.load(frame);
+    expect(post.mock.calls[0][0]).toMatchObject({ playbackHost: false });
+  });
+
+  it("reads only well-formed playback", () => {
+    expect(readArtifactPlayback({ ...playback, extra: 1 })).toEqual(playback);
+    expect(readArtifactPlayback({ ...playback, steps: 0 })).toBeUndefined();
+    expect(readArtifactPlayback({ ...playback, step: 1.5 })).toBeUndefined();
+    expect(readArtifactPlayback(null)).toBeUndefined();
+  });
+
+  it("shows one segment per step, filled to the current one, and jumps or toggles", () => {
+    const onCommand = vi.fn();
+    const { container, rerender } = render(
+      <ArtifactPlaybackTimeline playback={playback} onCommand={onCommand} />,
+    );
+    const steps = screen.getAllByRole("button", { name: /Go to step/ });
+    expect(steps).toHaveLength(4);
+    expect(steps[1].getAttribute("aria-current")).toBe("step");
+    const fills = [...container.querySelectorAll<HTMLElement>(".nl-timeline-fill")].map((el) => el.style.transform);
+    expect(fills).toEqual(["scaleX(1)", "scaleX(0.5)", "scaleX(0)", "scaleX(0)"]);
+    expect(screen.getByText("2/4")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Go to step 3 of 4" }));
+    expect(onCommand).toHaveBeenCalledWith({ command: "seek", step: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    expect(onCommand).toHaveBeenLastCalledWith({ command: "toggle" });
+    rerender(
+      <ArtifactPlaybackTimeline playback={{ ...playback, playing: false, ended: true }} onCommand={onCommand} />,
+    );
+    expect(screen.getByRole("button", { name: "Replay" })).toBeTruthy();
+    expect(
+      [...container.querySelectorAll<HTMLElement>(".nl-timeline-fill")].every((el) => el.style.transform === "scaleX(1)"),
+    ).toBe(true);
   });
 });
 
@@ -283,5 +379,15 @@ describe("artifactCard", () => {
     expect(screen.getByRole("note").textContent).toBe(
       "Making the page took too long.",
     );
+  });
+
+  it("shows nothing for a call skipped because another visual answers the reply", () => {
+    const { container } = render(
+      <Card
+        call={call("done")}
+        props={{ success: false, skipped: "duplicate-visual", message: "model-facing text" }}
+      />,
+    );
+    expect(container.textContent).toBe("");
   });
 });

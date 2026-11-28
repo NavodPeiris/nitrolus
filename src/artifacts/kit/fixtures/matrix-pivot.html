@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A matrix is a pivot</title>
+</head>
+<body>
+<main id="stage">How a Power BI matrix sums one measure for every month and region (illustrative data)</main>
+<script type="application/json" id="ab-scenes">
+{
+  "version": 1,
+  "title": "A matrix is a pivot",
+  "takeaway": "A matrix visual evaluates its measure once per cell, over only the rows for that cell's month and region; a cell with no rows is blank, not 0.",
+  "objects": [
+    { "id": "sales", "type": "table", "dataset": "sales", "alias": "s", "columns": ["month", "region", "revenue"] },
+    { "id": "measure", "type": "code", "language": "dax", "title": "Measure", "code": "Total Revenue = SUM ( sales[revenue] )" },
+    { "id": "matrix", "type": "table", "title": "Matrix: month × region", "derive": { "op": "pivot", "source": "sales", "rows": "month", "columns": "region", "value": "revenue", "fn": "sum" } },
+    { "id": "jan", "type": "table", "title": "The rows behind one cell", "derive": { "op": "filter", "source": "sales", "where": { "all": [ { "col": "month", "op": "=", "value": "2024-01" }, { "col": "region", "op": "=", "value": "North" } ] } } }
+  ],
+  "scenes": [
+    { "title": "One measure", "caption": "The measure only says what to add up. Which rows it adds is decided by where it is shown.", "show": ["measure", "sales"],
+      "actions": [ { "do": "lines", "target": "measure", "lines": [1] } ] },
+    { "title": "One cell, its own rows", "caption": "For the January × North cell, only that month's North row is summed.", "show": ["sales", "jan"],
+      "actions": [ { "do": "highlight", "target": "sales", "rows": [0], "tone": "accent" }, { "do": "build", "target": "jan" } ] },
+    { "title": "Every cell at once", "caption": "The matrix repeats that for every month and region: one row per month, one column per region.", "show": ["matrix", "measure"],
+      "actions": [ { "do": "build", "target": "matrix" } ] },
+    { "title": "An empty cell", "caption": "East has no March row, so its cell is blank: there was nothing to sum.", "show": ["matrix"],
+      "actions": [ { "do": "note", "target": "matrix", "row": 2, "column": "east", "text": "No rows for East in March: the cell is empty, not 0.", "tone": "warn" } ] }
+  ]
+}
+</script>
+<script>AB.present(document.getElementById('stage'));</script>
+</body>
+</html>

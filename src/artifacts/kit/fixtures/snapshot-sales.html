@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revenue by month</title>
+</head>
+<body>
+<main id="stage">Monthly revenue from the sales table, at a glance</main>
+<script type="application/json" id="ab-scenes">
+{
+  "version": 1,
+  "format": "snapshot",
+  "title": "Revenue by month",
+  "takeaway": "Revenue rose every month except March, when East recorded no sales.",
+  "objects": [
+    { "id": "sales", "type": "table", "dataset": "sales", "alias": "s" },
+    { "id": "monthly", "type": "table", "title": "Revenue by month",
+      "derive": { "op": "group", "source": "sales", "by": ["month"], "aggs": [{ "fn": "sum", "col": "revenue", "as": "revenue" }] } },
+    { "id": "bars", "type": "chart", "title": "Revenue by month", "source": "monthly", "x": "month", "y": "revenue", "kind": "bar" },
+    { "id": "sql", "type": "code", "language": "sql", "code": "SELECT month, SUM(revenue) AS revenue\nFROM sales\nGROUP BY month\nORDER BY month;" }
+  ],
+  "scenes": [
+    { "caption": "April is the best month at {value:monthly:revenue:2024-04}; March dips to {value:monthly:revenue:2024-03} because East sold nothing.",
+      "show": ["bars", "sql"],
+      "actions": [ { "do": "highlight", "target": "bars", "max": "revenue", "tone": "accent", "say": "The tallest bar is {max:monthly:month:revenue}." },
+        { "do": "highlight", "target": "bars", "rows": [2], "tone": "warn", "say": "March is the only dip." }, { "do": "note", "target": "bars", "row": 2, "text": "Only North and South sold in March.", "tone": "warn" } ] }
+  ],
+  "facts": [ { "label": "Best month", "text": "{max:monthly:month:revenue}" }, { "label": "Its revenue", "text": "{value:monthly:revenue:2024-04}" } ]
+}
+</script>
+<script>AB.present(document.getElementById('stage'));</script>
+</body>
+</html>

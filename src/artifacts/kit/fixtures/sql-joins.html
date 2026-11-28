@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INNER vs LEFT JOIN</title>
+</head>
+<body>
+<main id="stage">INNER vs LEFT JOIN, an animated explainer (illustrative data)</main>
+<script type="application/json" id="ab-scenes">
+{
+  "version": 1,
+  "title": "INNER vs LEFT JOIN",
+  "takeaway": "INNER JOIN keeps only rows whose keys match on both sides. LEFT JOIN keeps every left row and fills the missing side with NULL, and NULL keys never match anything.",
+  "objects": [
+    { "id": "employees", "type": "table", "title": "employees", "alias": "e",
+      "columns": [ { "name": "id", "type": "int" }, { "name": "name", "type": "text" }, { "name": "dept_id", "type": "int" } ],
+      "rows": [[1, "Ana", 10], [2, "Ben", 20], [3, "Chen", 10], [4, "Dee", null], [5, "Eli", 40]] },
+    { "id": "departments", "type": "table", "title": "departments", "alias": "d",
+      "columns": [ { "name": "id", "type": "int" }, { "name": "name", "type": "text" } ],
+      "rows": [[10, "Sales"], [20, "Ops"], [30, "HR"]] },
+    { "id": "sql_inner", "type": "code", "language": "sql", "title": "INNER JOIN",
+      "code": "SELECT e.name, e.dept_id, d.name\nFROM employees e\nINNER JOIN departments d\n  ON e.dept_id = d.id;" },
+    { "id": "sql_left", "type": "code", "language": "sql", "title": "LEFT JOIN",
+      "code": "SELECT e.name, e.dept_id, d.name\nFROM employees e\nLEFT JOIN departments d\n  ON e.dept_id = d.id;" },
+    { "id": "inner_pairs", "type": "table", "title": "INNER JOIN",
+      "derive": { "op": "join", "left": "employees", "right": "departments", "on": ["dept_id", "id"], "kind": "inner" } },
+    { "id": "inner_joined", "type": "table", "title": "INNER JOIN result",
+      "derive": { "op": "select", "source": "inner_pairs", "columns": ["e.name", "e.dept_id", "d.name"] } },
+    { "id": "left_pairs", "type": "table", "title": "LEFT JOIN",
+      "derive": { "op": "join", "left": "employees", "right": "departments", "on": ["dept_id", "id"], "kind": "left" } },
+    { "id": "left_joined", "type": "table", "title": "LEFT JOIN result",
+      "derive": { "op": "select", "source": "left_pairs", "columns": ["e.name", "e.dept_id", "d.name"] } }
+  ],
+  "vary": { "target": "inner_pairs", "field": "kind", "options": ["inner", "left", "right", "full"] },
+  "scenes": [
+    { "title": "Two tables, one key", "caption": "Two tables share a key: employees.dept_id points to departments.id.",
+      "show": ["employees", "departments", "sql_inner"],
+      "actions": [
+        { "do": "highlight", "target": "employees", "columns": ["dept_id"], "tone": "left" },
+        { "do": "highlight", "target": "departments", "columns": ["id"], "tone": "right" },
+        { "do": "lines", "target": "sql_inner", "lines": [4] } ] },
+    { "title": "INNER JOIN, row by row", "caption": "INNER JOIN walks the employees one by one and pairs each with the department whose id matches.",
+      "show": ["employees", "departments", "inner_joined"],
+      "actions": [ { "do": "clear" }, { "do": "build", "target": "inner_joined", "mode": "stepwise" } ] },
+    { "title": "Dropped: NULL and unmatched keys", "caption": "Dee's dept_id is NULL and Eli's 40 matches no department, so INNER JOIN drops both.",
+      "show": ["employees", "inner_joined"],
+      "actions": [
+        { "do": "clear", "target": "employees" },
+        { "do": "highlight", "target": "employees", "where": { "any": [ { "col": "dept_id", "op": "is_null" }, { "col": "dept_id", "op": "=", "value": 40 } ] }, "tone": "drop" },
+        { "do": "note", "target": "employees", "row": 3, "text": "NULL never equals anything, not even another NULL.", "tone": "warn" } ] },
+    { "title": "Unused departments vanish too", "caption": "HR has no employees, so it isn't in the result either. INNER JOIN keeps only the overlap.",
+      "show": ["departments", "inner_joined"],
+      "actions": [ { "do": "clear", "target": "departments" }, { "do": "highlight", "target": "departments", "rows": [2], "tone": "drop" } ] },
+    { "title": "LEFT JOIN keeps every employee", "caption": "LEFT JOIN keeps every employee. Where there's no match, the department columns become NULL.",
+      "show": ["employees", "departments", "sql_left", "left_joined"],
+      "actions": [
+        { "do": "clear" },
+        { "do": "lines", "target": "sql_left", "lines": [3], "tone": "left" },
+        { "do": "build", "target": "left_joined", "mode": "stepwise" } ] },
+    { "title": "INNER vs LEFT, side by side", "caption": "INNER JOIN returned {rows:inner_joined} rows; LEFT JOIN returns {rows:left_joined}. Use LEFT JOIN when unmatched rows still matter.",
+      "show": ["inner_joined", "left_joined"],
+      "actions": [ { "do": "focus", "target": "left_joined" } ] }
+  ]
+}
+</script>
+<script>
+AB.present(document.getElementById('stage'));
+</script>
+</body>
+</html>

@@ -471,6 +471,43 @@ const { tools } = artifactTools({
   - `ArtifactViewer` adds revisions, theme switching and download.
   - `artifactCard` is the tool card.
 - **Routes:** `artifactRoutes` covers list, read, revisions, content, rename and delete.
+- **Budget and deadline per turn:**
+  - `artifactTurn({ deadline })` shares one call budget (`artifactCallBudget()`, 5 by default) across every create and revise in a chat turn. Retries count, so asking again never starts a fresh budget.
+  - No call starts that couldn't finish before the turn ends (a `deadline` failure). Each call's limit is cut to the time left.
+  - A 429 or 5xx is retried once, after the provider's `retry-after` (`retryDelay`).
+  - When repairs run out, one fresh, simpler pass is told the problems (`recovery`).
+  - Repair prompts drop the conversation and page data.
+  - `reasoningOff` resends an attempt once without reasoning when reasoning ate the whole output budget. `needsReasoning` (default `needsCalculation`, a word-list heuristic) keeps reasoning for requests that need it.
+  - `onRun` reports calls, tokens (cached input included) and cost per request.
+- **One visual per question:** `createVisualTurnGuard()` in the tool context lets the first of a code walkthrough or a visual explainer claim the turn. The other comes back as `{ success: false, skipped: 'duplicate-visual' }`, counts as neither a success nor a failure, and `artifactCard` renders nothing for it.
+
+#### Scene kit: animated explainers
+
+With `artifactRuntime({ kit: true })`, a page can be an autoplaying explainer instead of hand-built HTML. The model writes one JSON scene script (`<script type="application/json" id="<prefix>-scenes">`) and, when a step needs one, small drawings registered with `Kit.register('name', async (ctx, args) => …)`. The kit plays it as a film, a step-by-step walkthrough or a single snapshot. It has captions, pause, scrubbing, replay, reduced motion and a phone layout, so pages stop reimplementing players and controls.
+
+```ts
+artifactRuntime({ kit: true });                                    // core: charts of stated numbers, code, drawings, 3D
+artifactRuntime({ kit: { packs: [dataPack()] } });                 // + tables computed with a PostgreSQL subset, datasets, distributions, compare
+artifactRuntime({ kit: { packs: [dataPack({ datasets: mine })], global: 'Kit', three: false } });
+```
+
+- **One compiler** (`compileStoredScript`) runs in the validator and in the browser, so both accept exactly the same scripts. The data pack computes every table result, so the model never writes results by hand. Limits are errors, never truncation. Without a pack, a script that uses its objects gets a diagnostic naming the pack.
+- **Validation:**
+  - every called drawing is registered with a literal name;
+  - no timers (motion goes through `ctx.wait`, `ctx.tween` and `ctx.animate`, so pause and seek stay deterministic);
+  - no endless loops;
+  - motion longer than the per-drawing limit is rejected;
+  - 3D needs `<meta name="<prefix>-kit" content="three">` and draws through `ctx.three`.
+
+  Diagnostics have log-safe rules such as `kit-scene-column:unknown-column@objects.on`.
+- **Injection:**
+  - The runtime goes in only for pages that use it, after the theme layer. Three.js goes in only for 3D scenes, and a 3D page leaves out libraries whose declared `global` it doesn't read, to stay under 1 MiB.
+  - The runtime version records it (`…/kit@1/three@0.186.1/<prefix>-html-v1`).
+  - Pages without the kit are prepared byte for byte as before.
+- **Prompt:** generation adds `kitInstructions(names, { packs })` for new pages and explainer revisions. Drawing rules are added only when the request or a draft draws (`needsDrawing`, `drawsCustom`). A test keeps the prompt in step with the compiler.
+- **Viewer timeline:** the page reports playback (`<namespace>:playback`, numbers only). `ArtifactViewer` shows the steps as a segmented timeline in its header, and the page then hides its own progress. Older viewers keep the in-page progress.
+- **Names:** `KitNames` (`global`, `prefix`, `namespace`, `themeGlobal`) follow the runtime, so an app can keep its own (`--ab-*`, `AB.register`, …).
+- **Building:** after changing `src/artifacts/kit/{core,runtime,three}`, run `pnpm build:kit` and commit the generated JSON. A test fails while it is stale.
 
 #### OpenUI pages (`nitrolus/openui`, `nitrolus/openui/react`, `nitrolus/openui/build`)
 
@@ -680,7 +717,7 @@ Ready-made pieces for a chat thread, styled on the `--nl-*` variables:
 
 The composer and attachments keep their defaults in `@layer nitrolus`, so an app's own classes for their parts always win over them.
 
-`nitrolus/openui/explainer/react` adds `explainerLibrary`, an OpenUI catalog for interactive explanations of data: tables with row tones, charts, Venn diagrams, steps, quizzes and controls, with `@Join` and `@GroupBy`. Load `nitrolus/openui/explainer.css` with it.
+`nitrolus/openui/explainer` builds an OpenUI catalog for interactive explanations: `explainerCatalog()` is the general core (text, callouts, code in 22 languages, tables, charts, stats, steps, tabs, controls, quizzes), and `explainerCatalog({ packs: [dataExplainerPack] })` adds data analysis (`@Join`, `@GroupBy`, set-operation Venn diagrams, join row tones). Render a catalog with `createExplainerLibrary(catalog)` from `nitrolus/openui/explainer/react`. `fullExplainerCatalog` and `explainerLibrary` are core + data, unchanged from before. Load `nitrolus/openui/explainer.css` with it.
 
 Restyle at three levels:
 

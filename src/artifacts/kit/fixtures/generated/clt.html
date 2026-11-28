@@ -1,0 +1,80 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Central Limit Theorem, visually</title>
+</head>
+<body>
+<main id="stage">How averages of bigger samples from skewed data become a normal bell, and why the spread shrinks.</main>
+<script type="application/json" id="ab-scenes">{
+  "version": 1,
+  "title": "The Central Limit Theorem, visually",
+  "takeaway": "Averages of samples from almost any distribution become bell-shaped as the sample size grows, and their spread shrinks like 1 over the square root of n. (Illustrative simulated data.)",
+  "objects": [
+    {
+      "id": "pop",
+      "type": "dist",
+      "title": "Population: right-skewed (exponential)",
+      "population": { "kind": "exponential", "rate": 1 },
+      "unit": "value",
+      "seed": 7,
+      "domain": [0, 6]
+    },
+    {
+      "id": "n2",
+      "type": "dist",
+      "title": "Averages of samples of size n = 2",
+      "population": { "kind": "exponential", "rate": 1 },
+      "unit": "mean",
+      "seed": 11,
+      "domain": [0, 6]
+    },
+    {
+      "id": "n10",
+      "type": "dist",
+      "title": "Averages of samples of size n = 10",
+      "population": { "kind": "exponential", "rate": 1 },
+      "unit": "mean",
+      "seed": 13,
+      "domain": [0, 6]
+    },
+    {
+      "id": "n40",
+      "type": "dist",
+      "title": "Averages of samples of size n = 40",
+      "population": { "kind": "exponential", "rate": 1 },
+      "unit": "mean",
+      "seed": 17,
+      "domain": [0, 6]
+    }
+  ],
+  "scenes": [
+    {
+      "caption": "The population is strongly right-skewed: most values are small, a few are large. This is our starting data.",
+      "show": ["pop"],
+      "actions": [{ "do": "sample", "target": "pop", "n": 1, "repeats": 4000, "stat": "value" }]
+    },
+    {
+      "caption": "Take samples of just 2 values and average them. The histogram of averages is already less lopsided than the population.",
+      "show": ["pop", "n2"],
+      "actions": [{ "do": "sample", "target": "n2", "n": 2, "repeats": 4000, "stat": "mean" }]
+    },
+    {
+      "caption": "With samples of 10, the averages pile up around the true mean and the shape starts to look like a bell.",
+      "show": ["n2", "n10"],
+      "actions": [{ "do": "sample", "target": "n10", "n": 10, "repeats": 4000, "stat": "mean" }]
+    },
+    {
+      "caption": "At n = 40 the averages form a clear normal bell. The population was skewed, but the averages are not.",
+      "show": ["n10", "n40"],
+      "actions": [{ "do": "sample", "target": "n40", "n": 40, "repeats": 4000, "stat": "mean" }]
+    },
+    {
+      "caption": "Notice the spread: the n = 40 bell is much narrower than n = 2. Bigger samples give more precise averages.",
+      "show": ["n2", "n40"],
+      "actions": [{ "do": "focus", "target": "n40" }]
+    }
+  ]
+}</script>
+<script>AB.present(document.getElementById('stage'));</script>
+
+</body></html>

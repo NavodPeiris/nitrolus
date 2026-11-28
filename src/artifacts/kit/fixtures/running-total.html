@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running totals and LAG</title>
+</head>
+<body>
+<main id="stage">How window functions keep every row: a running total and the change from last month (illustrative data)</main>
+<script type="application/json" id="ab-scenes">
+{
+  "version": 1,
+  "title": "Running totals and LAG",
+  "takeaway": "A window function adds a column without collapsing rows: SUM() OVER (ORDER BY month) accumulates, and LAG() reads the previous row in that order.",
+  "objects": [
+    { "id": "sales", "type": "table", "dataset": "sales", "alias": "s", "columns": ["month", "region", "revenue"] },
+    { "id": "sql", "type": "code", "language": "sql", "code": "SELECT month, revenue,\n  SUM(revenue) OVER (ORDER BY month) AS running,\n  LAG(revenue) OVER (ORDER BY month) AS prev,\n  revenue - LAG(revenue) OVER (ORDER BY month) AS change\nFROM sales\nWHERE region = 'North';" },
+    { "id": "north", "type": "table", "title": "North only", "derive": { "op": "filter", "source": "sales", "where": { "col": "region", "op": "=", "value": "North" } } },
+    { "id": "running", "type": "table", "derive": { "op": "window", "source": "north", "fn": "sum", "col": "revenue", "orderBy": [ { "col": "month", "dir": "asc" } ], "as": "running" } },
+    { "id": "prev", "type": "table", "title": "With last month", "derive": { "op": "window", "source": "running", "fn": "lag", "col": "revenue", "orderBy": [ { "col": "month", "dir": "asc" } ], "as": "prev" } },
+    { "id": "change", "type": "table", "title": "Month-over-month change", "derive": { "op": "compute", "source": "prev", "as": "change", "expr": { "fn": "-", "args": [ { "col": "revenue" }, { "col": "prev" } ] } } },
+    { "id": "growth", "type": "chart", "source": "running", "x": "month", "y": "running", "kind": "line", "title": "Running revenue" }
+  ],
+  "scenes": [
+    { "title": "One region", "caption": "WHERE keeps North's four months; each is one row.", "show": ["sales", "sql"],
+      "actions": [ { "do": "lines", "target": "sql", "lines": [6] }, { "do": "build", "target": "north" } ] },
+    { "title": "A running total", "caption": "SUM() OVER (ORDER BY month) adds each month to everything before it, and no row disappears.", "show": ["running", "sql"],
+      "actions": [ { "do": "lines", "target": "sql", "lines": [2] }, { "do": "build", "target": "running", "mode": "stepwise" } ] },
+    { "title": "It only grows", "caption": "Drawn as a line, a running total of positive sales can only climb.", "show": ["growth"],
+      "actions": [] },
+    { "title": "Look one row back", "caption": "LAG() reads the previous month's revenue; the first month has none, so it is NULL.", "show": ["prev", "sql"], "layout": "stack",
+      "actions": [ { "do": "lines", "target": "sql", "lines": [3] }, { "do": "build", "target": "prev", "mode": "stepwise" }, { "do": "note", "target": "prev", "row": 0, "column": "prev", "text": "No earlier month: LAG returns NULL." } ] },
+    { "title": "The change", "caption": "Subtracting LAG from this month gives the change; NULL in means NULL out.", "show": ["change", "sql"], "layout": "stack",
+      "actions": [ { "do": "lines", "target": "sql", "lines": [4] }, { "do": "build", "target": "change", "mode": "stepwise" } ] }
+  ]
+}
+</script>
+<script>AB.present(document.getElementById('stage'));</script>
+</body>
+</html>

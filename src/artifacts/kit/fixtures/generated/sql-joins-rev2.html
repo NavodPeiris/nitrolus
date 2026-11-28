@@ -1,0 +1,148 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INNER JOIN vs LEFT JOIN, visually</title>
+</head>
+<body>
+<main id="stage">How INNER JOIN and LEFT JOIN treat matched, unmatched and NULL-key rows (illustrative data)</main>
+<script type="application/json" id="ab-scenes">{
+  "version": 1,
+  "title": "INNER JOIN vs LEFT JOIN",
+  "takeaway": "INNER JOIN keeps only matching keys. LEFT JOIN keeps every left row, filling the right side with NULL when nothing matches. A NULL key never matches anything.",
+  "objects": [
+    {
+      "id": "orders",
+      "type": "table",
+      "title": "orders (left)",
+      "alias": "o",
+      "columns": [
+        {"name": "order_id", "type": "int"},
+        {"name": "customer_id", "type": "int"},
+        {"name": "total", "type": "number"}
+      ],
+      "rows": [
+        [1, 10, 42.0],
+        [2, 20, 15.5],
+        [3, 10, 8.0],
+        [4, 99, 60.0],
+        [5, null, 23.0]
+      ]
+    },
+    {
+      "id": "customers",
+      "type": "table",
+      "title": "customers (right)",
+      "alias": "c",
+      "columns": [
+        {"name": "customer_id", "type": "int"},
+        {"name": "name", "type": "text"}
+      ],
+      "rows": [
+        [10, "Ana"],
+        [20, "Ben"],
+        [30, "Cy"],
+        [null, "Ghost"]
+      ]
+    },
+    {
+      "id": "sql",
+      "type": "code",
+      "language": "sql",
+      "title": "the join",
+      "code": "SELECT o.order_id, o.customer_id, c.name\nFROM orders o\nINNER JOIN customers c\n  ON o.customer_id = c.customer_id;"
+    },
+    {
+      "id": "inner",
+      "type": "table",
+      "title": "INNER JOIN result",
+      "derive": {"op": "join", "left": "orders", "right": "customers", "on": ["customer_id", "customer_id"], "kind": "inner"}
+    },
+    {
+      "id": "left",
+      "type": "table",
+      "title": "LEFT JOIN result",
+      "derive": {"op": "join", "left": "orders", "right": "customers", "on": ["customer_id", "customer_id"], "kind": "left"}
+    },
+    {
+      "id": "right",
+      "type": "table",
+      "title": "RIGHT JOIN result",
+      "derive": {"op": "join", "left": "orders", "right": "customers", "on": ["customer_id", "customer_id"], "kind": "right"}
+    }
+  ],
+  "scenes": [
+    {
+      "caption": "Two tables: orders on the left, customers on the right. The join key is customer_id. Notice order 5 has a NULL key and customer 'Ghost' has a NULL key too.",
+      "show": ["orders", "customers"],
+      "actions": [
+        {"do": "highlight", "target": "orders", "rows": [4], "tone": "warn"},
+        {"do": "highlight", "target": "customers", "rows": [3], "tone": "warn"}
+      ]
+    },
+    {
+      "caption": "INNER JOIN matches rows where the keys are equal. Order 1 and order 3 both match customer 10 (Ana); order 2 matches customer 20 (Ben).",
+      "show": ["orders", "customers", "sql"],
+      "actions": [
+        {"do": "clear"},
+        {"do": "highlight", "target": "orders", "rows": [0, 1, 2], "tone": "both"},
+        {"do": "highlight", "target": "customers", "rows": [0, 1], "tone": "both"},
+        {"do": "lines", "target": "sql", "lines": [3]}
+      ]
+    },
+    {
+      "caption": "Order 4 (customer 99) has no matching customer, and order 5 has a NULL key. INNER JOIN drops both. Customer 30 (Cy) and the NULL-key 'Ghost' are also dropped because nothing on the left matches them.",
+      "show": ["orders", "customers", "sql"],
+      "actions": [
+        {"do": "clear"},
+        {"do": "highlight", "target": "orders", "rows": [3, 4], "tone": "drop"},
+        {"do": "highlight", "target": "customers", "rows": [2, 3], "tone": "drop"}
+      ]
+    },
+    {
+      "caption": "The INNER JOIN result has {rows:inner} rows: only the matches survive.",
+      "show": ["inner"],
+      "actions": [
+        {"do": "build", "target": "inner", "mode": "stepwise"}
+      ]
+    },
+    {
+      "caption": "Now switch to LEFT JOIN. Every row from orders is kept. Matched rows look the same as before.",
+      "show": ["orders", "customers", "left"],
+      "actions": [
+        {"do": "clear"},
+        {"do": "highlight", "target": "orders", "rows": [0, 1, 2], "tone": "both"},
+        {"do": "build", "target": "left", "mode": "stepwise"}
+      ]
+    },
+    {
+      "caption": "Order 4 (customer 99) has no match, so LEFT JOIN keeps it and fills the customer columns with NULL. Order 5 has a NULL key: it is kept too, but NULL never equals NULL, so it also gets NULL customer columns.",
+      "show": ["left"],
+      "actions": [
+        {"do": "note", "target": "left", "text": "No match: right side is NULL", "tone": "warn"}
+      ]
+    },
+    {
+      "caption": "The LEFT JOIN result has {rows:left} rows: all 5 orders, with NULLs where the right side had no match. INNER JOIN kept only {rows:inner}.",
+      "show": ["inner", "left"],
+      "actions": [
+        {"do": "focus", "target": "left"}
+      ]
+    },
+    {
+      "caption": "RIGHT JOIN flips the keeper: every customer row survives, so Cy (30) appears with NULL order columns. Order 4 (customer 99) and order 5 (NULL key) are dropped, and 'Ghost' is kept but still matches nothing.",
+      "show": ["orders", "customers", "right"],
+      "actions": [
+        {"do": "clear"},
+        {"do": "highlight", "target": "customers", "rows": [0, 1, 2, 3], "tone": "right"},
+        {"do": "highlight", "target": "orders", "rows": [3, 4], "tone": "drop"},
+        {"do": "build", "target": "right", "mode": "stepwise"},
+        {"do": "note", "target": "right", "text": "Cy has no orders: left side is NULL", "tone": "warn"}
+      ]
+    }
+  ]
+}</script>
+<script>
+AB.present(document.getElementById('stage'));
+</script>
+
+</body></html>

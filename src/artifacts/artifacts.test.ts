@@ -1,4 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
+import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -23,6 +24,8 @@ import {
   type ArtifactStore,
   type ArtifactFormat,
 } from "./index.js";
+import { artifactCallBudget, rejectsReasoningOff, retryDelay, type ArtifactRun } from "./generate.js";
+import { createVisualTurnGuard } from "./visual-guard.js";
 
 const page = (body: string, head = "") => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Study plan</title>${head}</head>
@@ -574,5 +577,165 @@ describe("edit-block repairs", () => {
     expect(JSON.stringify(model.doGenerateCalls[1].prompt)).toContain(
       "SEARCH/REPLACE edit blocks against invalidHtml",
     );
+  });
+});
+
+describe("generation budget, deadline, retries and recovery", () => {
+  const runtime = artifactRuntime();
+  const ok = (text: string) => ({ text, finishReason: "stop" });
+
+  it("sends a repair only the request and what it fixes, and gives a failed pass one simpler recovery", async () => {
+    const prompts: { data: Record<string, unknown>; repair: boolean }[] = [];
+    const runs: ArtifactRun[] = [];
+    const result = await generateArtifact({
+      model: replies("unused"),
+      runtime,
+      name: "Plan",
+      request: "A plan",
+      context: "system prompt",
+      conversation: ["recent"],
+      prompt: (data, { repair }) => {
+        prompts.push({ data, repair });
+        return JSON.stringify(data);
+      },
+      callModel: async () => ok("<p>nope</p>"),
+      onRun: (run) => runs.push(run),
+    });
+    expect(result).toMatchObject({ ok: false, failure: "invalid" });
+    // Three attempts, then a recovery pass cut short by the 5-call budget.
+    expect(prompts.map((p) => p.repair)).toEqual([false, true, true, false, true]);
+    expect(prompts[0].data).toMatchObject({ context: "system prompt" });
+    expect(prompts[1].data).not.toHaveProperty("context");
+    expect(Object.keys(prompts[1].data)).toEqual(["name", "request", "diagnostics", "instruction", "invalidHtml"]);
+    expect(prompts[3].data).toMatchObject({ recovery: { instruction: expect.stringContaining("simpler version") } });
+    expect(prompts[3].data).not.toHaveProperty("invalidHtml");
+    expect(runs).toEqual([expect.objectContaining({ outcome: "invalid", calls: 5, recovery: true, turnCalls: 5 })]);
+  });
+
+  it("shares a turn's budget, and starts no call past the turn's deadline", async () => {
+    const callModel = vi.fn(async () => ok(good));
+    const budget = artifactCallBudget();
+    budget.calls = 5;
+    expect(await generateArtifact({ model: replies("x"), runtime, name: "x", request: "y", budget, callModel })).toMatchObject({
+      ok: false,
+      failure: "invalid",
+    });
+    expect(await generateArtifact({ model: replies("x"), runtime, name: "x", request: "y", deadline: Date.now() + 70_000, callModel })).toMatchObject({
+      ok: false,
+      failure: "deadline",
+    });
+    expect(callModel).not.toHaveBeenCalled();
+    // Each call's limit is cut to the turn's time left.
+    let signal: AbortSignal | undefined;
+    await generateArtifact({
+      model: replies("x"),
+      runtime,
+      name: "x",
+      request: "y",
+      deadline: Date.now() + 120_000,
+      callModel: async (request) => {
+        signal = request.signal;
+        return ok(good);
+      },
+    });
+    expect(signal?.aborted).toBe(false);
+  });
+
+  it("sends a transient provider failure once more after the wait it asks for, as a counted call", async () => {
+    const attempts: string[] = [];
+    let calls = 0;
+    const budget = artifactCallBudget();
+    const result = await generateArtifact({
+      model: replies("x"),
+      runtime,
+      name: "x",
+      request: "y",
+      budget,
+      callModel: async () => {
+        if (calls++ === 0)
+          throw new APICallError({ message: "busy", url: "u", requestBodyValues: {}, statusCode: 429, responseHeaders: { "retry-after-ms": "1" }, isRetryable: true });
+        return ok(good);
+      },
+      onAttempt: ({ outcome }) => attempts.push(outcome),
+    });
+    expect(result).toMatchObject({ ok: true, attempts: 1 });
+    expect(attempts).toEqual(["provider-retry", "saved"]);
+    expect(budget.calls).toBe(2);
+  });
+
+  it("retries a reasoning runaway without reasoning, except for calculations", async () => {
+    const off = { test: { reasoning: false } };
+    const runaway = { text: "", finishReason: "length", usage: { outputTokens: 1000, outputTokenDetails: { reasoningTokens: 950 } } as never };
+    const callModel = async ({ providerOptions }: { providerOptions?: unknown }) => (providerOptions === off ? ok(good) : runaway);
+    expect(await generateArtifact({ model: replies("x"), runtime, name: "Plan", request: "A plan", reasoningOff: off, callModel })).toMatchObject({ ok: true });
+    expect(
+      await generateArtifact({ model: replies("x"), runtime, name: "Mean vs median", request: "Show the median", reasoningOff: off, callModel }),
+    ).toMatchObject({ ok: false, failure: "output-limit" });
+    // Another domain's test replaces the calculation word list.
+    const legal = (request: string) => /contract/i.test(request);
+    expect(
+      await generateArtifact({ model: replies("x"), runtime, name: "Mean vs median", request: "Show the median", reasoningOff: off, needsReasoning: legal, callModel }),
+    ).toMatchObject({ ok: true });
+    expect(
+      await generateArtifact({ model: replies("x"), runtime, name: "Clauses", request: "A contract walkthrough", reasoningOff: off, needsReasoning: legal, callModel }),
+    ).toMatchObject({ ok: false, failure: "output-limit" });
+  });
+
+  it("reads provider waits and reasoning refusals", () => {
+    expect(retryDelay({ "Retry-After-Ms": "250" })).toBe(250);
+    expect(retryDelay({ "retry-after": "3" })).toBe(3000);
+    expect(retryDelay({ "retry-after": new Date(10_000).toUTCString() }, 5_000)).toBe(5000);
+    expect(retryDelay({})).toBe(2000);
+    expect(retryDelay({ "retry-after": "60" })).toBeUndefined();
+    const error = (statusCode: number, message: string, isRetryable = false) =>
+      new APICallError({ message, url: "u", requestBodyValues: {}, statusCode, isRetryable });
+    expect(rejectsReasoningOff(error(400, "Reasoning is mandatory for this endpoint"))).toBe(true);
+    expect(rejectsReasoningOff(error(400, "Too many reasoning tokens in the prompt"))).toBe(false);
+    expect(rejectsReasoningOff(error(429, "Reasoning is mandatory", true))).toBe(false);
+  });
+});
+
+describe("artifact tools in a turn", () => {
+  const runtime = artifactRuntime();
+  const bound = (tool: { bind: (context: never) => { execute?: unknown } }, ctx: object) =>
+    tool.bind(ctx as never).execute as (i: unknown, o: unknown) => Promise<any>;
+
+  it("skips a free-form page when another visual answer holds the turn, without counting it", async () => {
+    const { create } = artifactTools({ store: memoryArtifactStore(), runtime, model: replies(good) });
+    const visualGuard = createVisualTurnGuard();
+    visualGuard.claim("walkthrough");
+    const ctx = { ownerId: "u1", threadId: "t1", artifactTurn: artifactTurn(), visualGuard };
+    expect(await bound(create, ctx)({ name: "Joins", request: "Show joins" }, { toolCallId: "c1", messages: [] })).toMatchObject({
+      success: false,
+      skipped: "duplicate-visual",
+    });
+    expect(ctx.artifactTurn).toMatchObject({ attempted: 0, failures: 0 });
+  });
+
+  it("refuses calls once the turn's model calls are spent", async () => {
+    const { create } = artifactTools({ store: memoryArtifactStore(), runtime, model: replies(good) });
+    const ctx = { ownerId: "u1", threadId: "t1", artifactTurn: artifactTurn({ calls: 1 }) };
+    expect(await bound(create, ctx)({ name: "A", request: "a" }, { toolCallId: "c1", messages: [] })).toMatchObject({ success: true });
+    expect(await bound(create, ctx)({ name: "B", request: "b" }, { toolCallId: "c2", messages: [] })).toMatchObject({
+      success: false,
+      failure: "turn-limit",
+    });
+  });
+});
+
+describe("generation with the scene kit", () => {
+  it("builds a new page as an explainer, and keeps the custom-page rules for revising one that isn't", async () => {
+    const runtime = artifactRuntime({ kit: true });
+    const systems: string[] = [];
+    const callModel = async ({ system }: { system: string }) => {
+      systems.push(system);
+      return { text: good, finishReason: "stop" };
+    };
+    await generateArtifact({ model: replies("x"), runtime, name: "Joins", request: "Show how joins work", callModel });
+    await generateArtifact({ model: replies("x"), runtime, name: "Plan", request: "Shorter", previous: { source: good }, callModel });
+    const [explainer, custom] = systems;
+    expect(explainer).toContain('id="nl-scenes"');
+    expect(explainer).not.toContain("nl-table-wrap");
+    expect(custom).toContain("nl-table-wrap");
   });
 });

@@ -1,0 +1,1263 @@
+{
+ "spec": {
+  "root": "Page",
+  "components": {
+   "Page": {
+    "signature": "Page(title: string, children: any[], lead?: string, eyebrow?: string)",
+    "description": "The whole artifact: a title, its sections, an optional one-sentence lead, and an optional eyebrow naming the topic (e.g. \"SQL joins\")."
+   },
+   "Section": {
+    "signature": "Section(title: string, children: any[])",
+    "description": "A titled section of the page."
+   },
+   "Card": {
+    "signature": "Card(children: any[], title?: string, description?: string, badge?: string | number)",
+    "description": "Groups a control panel, a source table or a result. description is one muted line under the title (e.g. the key column); badge is a short live value beside the title (e.g. \"6 rows\"). Never put a card inside a card."
+   },
+   "Columns": {
+    "signature": "Columns(children: any[])",
+    "description": "Side-by-side columns on wide screens, stacked on narrow ones: source tables beside each other, or controls beside their output (controls first)."
+   },
+   "Row": {
+    "signature": "Row(children: any[])",
+    "description": "An inline group that wraps: buttons, badges or stats on one line."
+   },
+   "Text": {
+    "signature": "Text(text: string, tone?: \"normal\" | \"muted\")",
+    "description": "A short paragraph. **bold**, *italic* and `code` are supported; links are not."
+   },
+   "Callout": {
+    "signature": "Callout(text: string, tone: \"info\" | \"positive\" | \"negative\" | \"warning\", title?: string)",
+    "description": "A highlighted note: info for tips, positive/negative for right/wrong, warning for gotchas."
+   },
+   "Code": {
+    "signature": "Code(code: string, language: \"sql\" | \"python\" | \"r\" | \"excel\" | \"text\", highlightLines?: number[])",
+    "description": "A code block. highlightLines marks 1-based lines, e.g. the clause a control just changed."
+   },
+   "Table": {
+    "signature": "Table(columns: string[], rows: (string | number | boolean | any)[][], caption?: string, highlightRows?: number[], rowTones?: string[], selected?: $binding<number>, markCells?: number[][], reveal?: number)",
+    "description": "Rows of data. Use null for a NULL cell. highlightRows marks rows by 0-based index. rowTones gives one tone per row: \"match\" (kept or matched), \"drop\" (removed, shown struck through), \"new\" (added, e.g. NULL-filled by an outer join), \"warn\" (suspect or multiplied), or for joins \"left\", \"right\" and \"both\" (only in the left table, only in the right table, matched on both sides; the same colours as the Venn regions), or \"\" (none). selected binds a number $variable: clicking a row sets it to the row index (0-based), clicking it again sets -1, and the row shows as selected. markCells marks single cells as [row, column] pairs, e.g. values that disagree. reveal shows only the first N rows and greys out the rest, the Nth marked as current, for stepping through a result one row at a time (-1 shows every row)."
+   },
+   "Chart": {
+    "signature": "Chart(kind: \"bar\" | \"line\" | \"pie\", title: string, labels: string[], series: Series[])",
+    "description": "A bar, line or pie chart, titled with its takeaway. Pie charts take one series."
+   },
+   "Series": {
+    "signature": "Series(name: string, values: number[])",
+    "description": "One data series of a Chart: one number per label."
+   },
+   "Stat": {
+    "signature": "Stat(label: string, value: string | number, detail?: string)",
+    "description": "One labelled number or short value, with an optional muted detail (e.g. \"of 14 orders\")."
+   },
+   "Badge": {
+    "signature": "Badge(text: string | number, tone?: \"neutral\" | \"accent\" | \"positive\" | \"negative\" | \"warning\")",
+    "description": "A small pill for a status or count."
+   },
+   "Legend": {
+    "signature": "Legend(items: LegendItem[])",
+    "description": "Explains the row tones a page uses, in the same colours. Put it right after the tables it explains."
+   },
+   "LegendItem": {
+    "signature": "LegendItem(label: string, tone: \"match\" | \"drop\" | \"new\" | \"warn\" | \"left\" | \"right\" | \"both\" | \"selected\")",
+    "description": "One entry of a Legend: what a row tone means on this page."
+   },
+   "Venn": {
+    "signature": "Venn(left: string, right: string, shaded: \"left\" | \"overlap\" | \"right\"[], counts?: number[], join?: $binding<string>)",
+    "description": "Two overlapping circles for joins and set operations. shaded lists the regions kept: \"left\" (left only), \"overlap\" and \"right\" (right only). counts optionally gives the rows in left only, overlap and right only. Bind join to the same $variable as the join control (holding a @Join type) to make the Venn a picker: it then shows the regions of that join, and clicking a region adds or removes it, switching the join; shaded is ignored."
+   },
+   "Tabs": {
+    "signature": "Tabs(items: TabItem[])",
+    "description": "Tabbed views of the same idea (before/after, variants)."
+   },
+   "TabItem": {
+    "signature": "TabItem(label: string, children: any[])",
+    "description": "One tab of Tabs: its label and content."
+   },
+   "Steps": {
+    "signature": "Steps(items: Step[])",
+    "description": "A walkthrough shown one step at a time with Previous/Next and progress."
+   },
+   "Step": {
+    "signature": "Step(title: string, children: any[])",
+    "description": "One step of Steps: a title and its content."
+   },
+   "Quiz": {
+    "signature": "Quiz(question: string, options: string[], answer: number, explanation: string)",
+    "description": "A multiple-choice check: the learner picks, then sees right/wrong and the explanation."
+   },
+   "Slider": {
+    "signature": "Slider(label: string, value: $binding<number>, min: number, max: number, step?: number)",
+    "description": "A labelled number slider bound to a $variable."
+   },
+   "Select": {
+    "signature": "Select(label: string, value: $binding<string>, options: string[])",
+    "description": "A labelled dropdown bound to a $variable."
+   },
+   "Segmented": {
+    "signature": "Segmented(label: string, value: $binding<string>, options: string[])",
+    "description": "Two to four mutually exclusive choices shown as buttons, bound to a $variable."
+   },
+   "Toggle": {
+    "signature": "Toggle(label: string, value: $binding<boolean>)",
+    "description": "An on/off switch bound to a boolean $variable."
+   },
+   "Button": {
+    "signature": "Button(label: string, action: ActionExpression)",
+    "description": "A button that changes state: @Set($var, value), @Reset($var) or Action([...]) of them."
+   }
+  },
+  "functions": {
+   "Join": {
+    "signature": "Join(left: any[], right: any[], leftKey: string, rightKey: string, type: string) → any[]",
+    "description": "SQL join of two arrays of objects on leftKey = rightKey, with SQL semantics: one row per matching pair (a key repeated on both sides multiplies rows) and NULL keys never match. type is one of INNER JOIN, LEFT JOIN, RIGHT JOIN, FULL OUTER JOIN, LEFT ANTI JOIN, RIGHT ANTI JOIN, FULL ANTI JOIN, CROSS JOIN. Returns rows {kind, l, r}: kind is \"both\" (a matched pair), \"left\" or \"right\" (an unmatched row from that side, the other side null) or \"cross\"; l and r are the joined objects, so read fields as row.l.name."
+   },
+   "JoinMarks": {
+    "signature": "JoinMarks(left: any[], right: any[], leftKey: string, rightKey: string, type: string, side: \"left\" | \"right\") → any[]",
+    "description": "The items of one side of a @Join (side \"left\" or \"right\"), each with two extra fields: outRows, how many result rows it produced (0 = dropped, 2+ = multiplied by duplicate keys), and matched, whether any row on the other side has its key. Use it to build that side's table and its rowTones."
+   },
+   "GroupBy": {
+    "signature": "GroupBy(items: any[], key: string, valueField?: string, agg?: \"count\" | \"sum\" | \"avg\" | \"min\" | \"max\") → any[]",
+    "description": "Groups an array of objects by a field like SQL GROUP BY (NULL keys form one group), in order of first appearance. agg is \"count\" (default), \"sum\", \"avg\", \"min\" or \"max\" of valueField. Returns [{key, value, rows}], rows being the group size."
+   },
+   "Sqrt": {
+    "signature": "Sqrt(value: number | number[]) → any",
+    "description": "Square root of a number, or of each number in an array."
+   },
+   "Pow": {
+    "signature": "Pow(base: number | number[], exponent: number) → any",
+    "description": "base raised to exponent; base may be an array."
+   },
+   "Log": {
+    "signature": "Log(value: number | number[], base?: number) → any",
+    "description": "Logarithm of a number or array, natural unless base is given (e.g. 10)."
+   },
+   "Exp": {
+    "signature": "Exp(value: number | number[]) → any",
+    "description": "e raised to a number, or to each number in an array."
+   },
+   "Range": {
+    "signature": "Range(start: number, end: number, step?: number) → number[]",
+    "description": "Numbers from start to end inclusive, by step (default 1), at most 500 of them; e.g. x values for a chart."
+   }
+  },
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "Page": {
+     "$ref": "#/$defs/Page"
+    },
+    "Section": {
+     "$ref": "#/$defs/Section"
+    },
+    "Card": {
+     "$ref": "#/$defs/Card"
+    },
+    "Columns": {
+     "$ref": "#/$defs/Columns"
+    },
+    "Row": {
+     "$ref": "#/$defs/Row"
+    },
+    "Text": {
+     "$ref": "#/$defs/Text"
+    },
+    "Callout": {
+     "$ref": "#/$defs/Callout"
+    },
+    "Code": {
+     "$ref": "#/$defs/Code"
+    },
+    "Table": {
+     "$ref": "#/$defs/Table"
+    },
+    "Chart": {
+     "$ref": "#/$defs/Chart"
+    },
+    "Series": {
+     "$ref": "#/$defs/Series"
+    },
+    "Stat": {
+     "$ref": "#/$defs/Stat"
+    },
+    "Badge": {
+     "$ref": "#/$defs/Badge"
+    },
+    "Legend": {
+     "$ref": "#/$defs/Legend"
+    },
+    "LegendItem": {
+     "$ref": "#/$defs/LegendItem"
+    },
+    "Venn": {
+     "$ref": "#/$defs/Venn"
+    },
+    "Tabs": {
+     "$ref": "#/$defs/Tabs"
+    },
+    "TabItem": {
+     "$ref": "#/$defs/TabItem"
+    },
+    "Steps": {
+     "$ref": "#/$defs/Steps"
+    },
+    "Step": {
+     "$ref": "#/$defs/Step"
+    },
+    "Quiz": {
+     "$ref": "#/$defs/Quiz"
+    },
+    "Slider": {
+     "$ref": "#/$defs/Slider"
+    },
+    "Select": {
+     "$ref": "#/$defs/Select"
+    },
+    "Segmented": {
+     "$ref": "#/$defs/Segmented"
+    },
+    "Toggle": {
+     "$ref": "#/$defs/Toggle"
+    },
+    "Button": {
+     "$ref": "#/$defs/Button"
+    }
+   },
+   "required": [
+    "Page",
+    "Section",
+    "Card",
+    "Columns",
+    "Row",
+    "Text",
+    "Callout",
+    "Code",
+    "Table",
+    "Chart",
+    "Series",
+    "Stat",
+    "Badge",
+    "Legend",
+    "LegendItem",
+    "Venn",
+    "Tabs",
+    "TabItem",
+    "Steps",
+    "Step",
+    "Quiz",
+    "Slider",
+    "Select",
+    "Segmented",
+    "Toggle",
+    "Button"
+   ],
+   "additionalProperties": false,
+   "$defs": {
+    "Page": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string"
+      },
+      "children": {
+       "type": "array",
+       "items": {}
+      },
+      "lead": {
+       "type": "string"
+      },
+      "eyebrow": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "title",
+      "children"
+     ],
+     "additionalProperties": false,
+     "description": "The whole artifact: a title, its sections, an optional one-sentence lead, and an optional eyebrow naming the topic (e.g. \"SQL joins\")."
+    },
+    "Section": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string"
+      },
+      "children": {
+       "type": "array",
+       "items": {}
+      }
+     },
+     "required": [
+      "title",
+      "children"
+     ],
+     "additionalProperties": false,
+     "description": "A titled section of the page."
+    },
+    "Card": {
+     "type": "object",
+     "properties": {
+      "children": {
+       "type": "array",
+       "items": {}
+      },
+      "title": {
+       "type": "string"
+      },
+      "description": {
+       "type": "string"
+      },
+      "badge": {
+       "type": [
+        "string",
+        "number"
+       ]
+      }
+     },
+     "required": [
+      "children"
+     ],
+     "additionalProperties": false,
+     "description": "Groups a control panel, a source table or a result. description is one muted line under the title (e.g. the key column); badge is a short live value beside the title (e.g. \"6 rows\"). Never put a card inside a card."
+    },
+    "Columns": {
+     "type": "object",
+     "properties": {
+      "children": {
+       "type": "array",
+       "items": {}
+      }
+     },
+     "required": [
+      "children"
+     ],
+     "additionalProperties": false,
+     "description": "Side-by-side columns on wide screens, stacked on narrow ones: source tables beside each other, or controls beside their output (controls first)."
+    },
+    "Row": {
+     "type": "object",
+     "properties": {
+      "children": {
+       "type": "array",
+       "items": {}
+      }
+     },
+     "required": [
+      "children"
+     ],
+     "additionalProperties": false,
+     "description": "An inline group that wraps: buttons, badges or stats on one line."
+    },
+    "Text": {
+     "type": "object",
+     "properties": {
+      "text": {
+       "type": "string"
+      },
+      "tone": {
+       "type": "string",
+       "enum": [
+        "normal",
+        "muted"
+       ]
+      }
+     },
+     "required": [
+      "text"
+     ],
+     "additionalProperties": false,
+     "description": "A short paragraph. **bold**, *italic* and `code` are supported; links are not."
+    },
+    "Callout": {
+     "type": "object",
+     "properties": {
+      "text": {
+       "type": "string"
+      },
+      "tone": {
+       "type": "string",
+       "enum": [
+        "info",
+        "positive",
+        "negative",
+        "warning"
+       ]
+      },
+      "title": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "text",
+      "tone"
+     ],
+     "additionalProperties": false,
+     "description": "A highlighted note: info for tips, positive/negative for right/wrong, warning for gotchas."
+    },
+    "Code": {
+     "type": "object",
+     "properties": {
+      "code": {
+       "type": "string"
+      },
+      "language": {
+       "type": "string",
+       "enum": [
+        "sql",
+        "python",
+        "r",
+        "excel",
+        "text"
+       ]
+      },
+      "highlightLines": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      }
+     },
+     "required": [
+      "code",
+      "language"
+     ],
+     "additionalProperties": false,
+     "description": "A code block. highlightLines marks 1-based lines, e.g. the clause a control just changed."
+    },
+    "Table": {
+     "type": "object",
+     "properties": {
+      "columns": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "rows": {
+       "type": "array",
+       "items": {
+        "type": "array",
+        "items": {
+         "type": [
+          "string",
+          "number",
+          "boolean",
+          "null"
+         ]
+        }
+       }
+      },
+      "caption": {
+       "type": "string"
+      },
+      "highlightRows": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      "rowTones": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "selected": {
+       "type": "number"
+      },
+      "markCells": {
+       "type": "array",
+       "items": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        }
+       }
+      },
+      "reveal": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "columns",
+      "rows"
+     ],
+     "additionalProperties": false,
+     "description": "Rows of data. Use null for a NULL cell. highlightRows marks rows by 0-based index. rowTones gives one tone per row: \"match\" (kept or matched), \"drop\" (removed, shown struck through), \"new\" (added, e.g. NULL-filled by an outer join), \"warn\" (suspect or multiplied), or for joins \"left\", \"right\" and \"both\" (only in the left table, only in the right table, matched on both sides; the same colours as the Venn regions), or \"\" (none). selected binds a number $variable: clicking a row sets it to the row index (0-based), clicking it again sets -1, and the row shows as selected. markCells marks single cells as [row, column] pairs, e.g. values that disagree. reveal shows only the first N rows and greys out the rest, the Nth marked as current, for stepping through a result one row at a time (-1 shows every row)."
+    },
+    "Chart": {
+     "type": "object",
+     "properties": {
+      "kind": {
+       "type": "string",
+       "enum": [
+        "bar",
+        "line",
+        "pie"
+       ]
+      },
+      "title": {
+       "type": "string"
+      },
+      "labels": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "series": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/Series"
+       }
+      }
+     },
+     "required": [
+      "kind",
+      "title",
+      "labels",
+      "series"
+     ],
+     "additionalProperties": false,
+     "description": "A bar, line or pie chart, titled with its takeaway. Pie charts take one series."
+    },
+    "Series": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "values": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      }
+     },
+     "required": [
+      "name",
+      "values"
+     ],
+     "additionalProperties": false,
+     "description": "One data series of a Chart: one number per label."
+    },
+    "Stat": {
+     "type": "object",
+     "properties": {
+      "label": {
+       "type": "string"
+      },
+      "value": {
+       "type": [
+        "string",
+        "number"
+       ]
+      },
+      "detail": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "label",
+      "value"
+     ],
+     "additionalProperties": false,
+     "description": "One labelled number or short value, with an optional muted detail (e.g. \"of 14 orders\")."
+    },
+    "Badge": {
+     "type": "object",
+     "properties": {
+      "text": {
+       "type": [
+        "string",
+        "number"
+       ]
+      },
+      "tone": {
+       "type": "string",
+       "enum": [
+        "neutral",
+        "accent",
+        "positive",
+        "negative",
+        "warning"
+       ]
+      }
+     },
+     "required": [
+      "text"
+     ],
+     "additionalProperties": false,
+     "description": "A small pill for a status or count."
+    },
+    "Legend": {
+     "type": "object",
+     "properties": {
+      "items": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/LegendItem"
+       }
+      }
+     },
+     "required": [
+      "items"
+     ],
+     "additionalProperties": false,
+     "description": "Explains the row tones a page uses, in the same colours. Put it right after the tables it explains."
+    },
+    "LegendItem": {
+     "type": "object",
+     "properties": {
+      "label": {
+       "type": "string"
+      },
+      "tone": {
+       "type": "string",
+       "enum": [
+        "match",
+        "drop",
+        "new",
+        "warn",
+        "left",
+        "right",
+        "both",
+        "selected"
+       ]
+      }
+     },
+     "required": [
+      "label",
+      "tone"
+     ],
+     "additionalProperties": false,
+     "description": "One entry of a Legend: what a row tone means on this page."
+    },
+    "Venn": {
+     "type": "object",
+     "properties": {
+      "left": {
+       "type": "string"
+      },
+      "right": {
+       "type": "string"
+      },
+      "shaded": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "left",
+         "overlap",
+         "right"
+        ]
+       }
+      },
+      "counts": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      "join": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "left",
+      "right",
+      "shaded"
+     ],
+     "additionalProperties": false,
+     "description": "Two overlapping circles for joins and set operations. shaded lists the regions kept: \"left\" (left only), \"overlap\" and \"right\" (right only). counts optionally gives the rows in left only, overlap and right only. Bind join to the same $variable as the join control (holding a @Join type) to make the Venn a picker: it then shows the regions of that join, and clicking a region adds or removes it, switching the join; shaded is ignored."
+    },
+    "Tabs": {
+     "type": "object",
+     "properties": {
+      "items": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/TabItem"
+       }
+      }
+     },
+     "required": [
+      "items"
+     ],
+     "additionalProperties": false,
+     "description": "Tabbed views of the same idea (before/after, variants)."
+    },
+    "TabItem": {
+     "type": "object",
+     "properties": {
+      "label": {
+       "type": "string"
+      },
+      "children": {
+       "type": "array",
+       "items": {}
+      }
+     },
+     "required": [
+      "label",
+      "children"
+     ],
+     "additionalProperties": false,
+     "description": "One tab of Tabs: its label and content."
+    },
+    "Steps": {
+     "type": "object",
+     "properties": {
+      "items": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/Step"
+       }
+      }
+     },
+     "required": [
+      "items"
+     ],
+     "additionalProperties": false,
+     "description": "A walkthrough shown one step at a time with Previous/Next and progress."
+    },
+    "Step": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string"
+      },
+      "children": {
+       "type": "array",
+       "items": {}
+      }
+     },
+     "required": [
+      "title",
+      "children"
+     ],
+     "additionalProperties": false,
+     "description": "One step of Steps: a title and its content."
+    },
+    "Quiz": {
+     "type": "object",
+     "properties": {
+      "question": {
+       "type": "string"
+      },
+      "options": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "answer": {
+       "type": "number"
+      },
+      "explanation": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "question",
+      "options",
+      "answer",
+      "explanation"
+     ],
+     "additionalProperties": false,
+     "description": "A multiple-choice check: the learner picks, then sees right/wrong and the explanation."
+    },
+    "Slider": {
+     "type": "object",
+     "properties": {
+      "label": {
+       "type": "string"
+      },
+      "value": {
+       "type": "number"
+      },
+      "min": {
+       "type": "number"
+      },
+      "max": {
+       "type": "number"
+      },
+      "step": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "label",
+      "value",
+      "min",
+      "max"
+     ],
+     "additionalProperties": false,
+     "description": "A labelled number slider bound to a $variable."
+    },
+    "Select": {
+     "type": "object",
+     "properties": {
+      "label": {
+       "type": "string"
+      },
+      "value": {
+       "type": "string"
+      },
+      "options": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "label",
+      "value",
+      "options"
+     ],
+     "additionalProperties": false,
+     "description": "A labelled dropdown bound to a $variable."
+    },
+    "Segmented": {
+     "type": "object",
+     "properties": {
+      "label": {
+       "type": "string"
+      },
+      "value": {
+       "type": "string"
+      },
+      "options": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "label",
+      "value",
+      "options"
+     ],
+     "additionalProperties": false,
+     "description": "Two to four mutually exclusive choices shown as buttons, bound to a $variable."
+    },
+    "Toggle": {
+     "type": "object",
+     "properties": {
+      "label": {
+       "type": "string"
+      },
+      "value": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "label",
+      "value"
+     ],
+     "additionalProperties": false,
+     "description": "An on/off switch bound to a boolean $variable."
+    },
+    "Button": {
+     "type": "object",
+     "properties": {
+      "label": {
+       "type": "string"
+      },
+      "action": {
+       "$ref": "#/$defs/ActionExpression"
+      }
+     },
+     "required": [
+      "label",
+      "action"
+     ],
+     "additionalProperties": false,
+     "description": "A button that changes state: @Set($var, value), @Reset($var) or Action([...]) of them."
+    },
+    "ActionExpression": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "type": {
+         "type": "string",
+         "const": "open_url"
+        },
+        "url": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "type",
+        "url"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "type": {
+         "type": "string",
+         "const": "continue_conversation"
+        },
+        "context": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "type"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "type": {
+         "type": "string"
+        },
+        "params": {
+         "type": "object",
+         "propertyNames": {
+          "type": "string"
+         },
+         "additionalProperties": {}
+        }
+       },
+       "required": [
+        "type"
+       ],
+       "additionalProperties": false
+      }
+     ]
+    }
+   },
+   "functions": {
+    "Join": {
+     "description": "SQL join of two arrays of objects on leftKey = rightKey, with SQL semantics: one row per matching pair (a key repeated on both sides multiplies rows) and NULL keys never match. type is one of INNER JOIN, LEFT JOIN, RIGHT JOIN, FULL OUTER JOIN, LEFT ANTI JOIN, RIGHT ANTI JOIN, FULL ANTI JOIN, CROSS JOIN. Returns rows {kind, l, r}: kind is \"both\" (a matched pair), \"left\" or \"right\" (an unmatched row from that side, the other side null) or \"cross\"; l and r are the joined objects, so read fields as row.l.name.",
+     "params": {
+      "type": "object",
+      "properties": {
+       "left": {
+        "type": "array",
+        "items": {}
+       },
+       "right": {
+        "type": "array",
+        "items": {}
+       },
+       "leftKey": {
+        "type": "string"
+       },
+       "rightKey": {
+        "type": "string"
+       },
+       "type": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "left",
+       "right",
+       "leftKey",
+       "rightKey",
+       "type"
+      ],
+      "additionalProperties": false
+     },
+     "returns": {
+      "type": "array",
+      "items": {}
+     }
+    },
+    "JoinMarks": {
+     "description": "The items of one side of a @Join (side \"left\" or \"right\"), each with two extra fields: outRows, how many result rows it produced (0 = dropped, 2+ = multiplied by duplicate keys), and matched, whether any row on the other side has its key. Use it to build that side's table and its rowTones.",
+     "params": {
+      "type": "object",
+      "properties": {
+       "left": {
+        "type": "array",
+        "items": {}
+       },
+       "right": {
+        "type": "array",
+        "items": {}
+       },
+       "leftKey": {
+        "type": "string"
+       },
+       "rightKey": {
+        "type": "string"
+       },
+       "type": {
+        "type": "string"
+       },
+       "side": {
+        "type": "string",
+        "enum": [
+         "left",
+         "right"
+        ]
+       }
+      },
+      "required": [
+       "left",
+       "right",
+       "leftKey",
+       "rightKey",
+       "type",
+       "side"
+      ],
+      "additionalProperties": false
+     },
+     "returns": {
+      "type": "array",
+      "items": {}
+     }
+    },
+    "GroupBy": {
+     "description": "Groups an array of objects by a field like SQL GROUP BY (NULL keys form one group), in order of first appearance. agg is \"count\" (default), \"sum\", \"avg\", \"min\" or \"max\" of valueField. Returns [{key, value, rows}], rows being the group size.",
+     "params": {
+      "type": "object",
+      "properties": {
+       "items": {
+        "type": "array",
+        "items": {}
+       },
+       "key": {
+        "type": "string"
+       },
+       "valueField": {
+        "type": "string"
+       },
+       "agg": {
+        "type": "string",
+        "enum": [
+         "count",
+         "sum",
+         "avg",
+         "min",
+         "max"
+        ]
+       }
+      },
+      "required": [
+       "items",
+       "key"
+      ],
+      "additionalProperties": false
+     },
+     "returns": {
+      "type": "array",
+      "items": {}
+     }
+    },
+    "Sqrt": {
+     "description": "Square root of a number, or of each number in an array.",
+     "params": {
+      "type": "object",
+      "properties": {
+       "value": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "array",
+          "items": {
+           "type": "number"
+          }
+         }
+        ]
+       }
+      },
+      "required": [
+       "value"
+      ],
+      "additionalProperties": false
+     },
+     "returns": {}
+    },
+    "Pow": {
+     "description": "base raised to exponent; base may be an array.",
+     "params": {
+      "type": "object",
+      "properties": {
+       "base": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "array",
+          "items": {
+           "type": "number"
+          }
+         }
+        ]
+       },
+       "exponent": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "base",
+       "exponent"
+      ],
+      "additionalProperties": false
+     },
+     "returns": {}
+    },
+    "Log": {
+     "description": "Logarithm of a number or array, natural unless base is given (e.g. 10).",
+     "params": {
+      "type": "object",
+      "properties": {
+       "value": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "array",
+          "items": {
+           "type": "number"
+          }
+         }
+        ]
+       },
+       "base": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "value"
+      ],
+      "additionalProperties": false
+     },
+     "returns": {}
+    },
+    "Exp": {
+     "description": "e raised to a number, or to each number in an array.",
+     "params": {
+      "type": "object",
+      "properties": {
+       "value": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "array",
+          "items": {
+           "type": "number"
+          }
+         }
+        ]
+       }
+      },
+      "required": [
+       "value"
+      ],
+      "additionalProperties": false
+     },
+     "returns": {}
+    },
+    "Range": {
+     "description": "Numbers from start to end inclusive, by step (default 1), at most 500 of them; e.g. x values for a chart.",
+     "params": {
+      "type": "object",
+      "properties": {
+       "start": {
+        "type": "number"
+       },
+       "end": {
+        "type": "number"
+       },
+       "step": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "start",
+       "end"
+      ],
+      "additionalProperties": false
+     },
+     "returns": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      }
+     }
+    }
+   }
+  }
+ },
+ "cost": {
+  "code": {
+   "Code": [
+    "code",
+    0
+   ]
+  },
+  "drawn": {
+   "Table": {
+    "first": [
+     "columns",
+     0
+    ],
+    "second": [
+     "rows",
+     1
+    ],
+    "unit": 25
+   },
+   "Chart": {
+    "first": [
+     "labels",
+     2
+    ],
+    "second": [
+     "series",
+     3
+    ],
+    "unit": 250
+   }
+  },
+  "results": {
+   "Join": "join",
+   "JoinMarks": "max",
+   "GroupBy": "first"
+  },
+  "sameLength": [
+   "Sqrt",
+   "Pow",
+   "Log",
+   "Exp"
+  ]
+ },
+ "tones": [
+  "match",
+  "drop",
+  "new",
+  "warn",
+  "left",
+  "right",
+  "both"
+ ],
+ "legend": [
+  "match",
+  "drop",
+  "new",
+  "warn",
+  "left",
+  "right",
+  "both",
+  "selected"
+ ]
+}

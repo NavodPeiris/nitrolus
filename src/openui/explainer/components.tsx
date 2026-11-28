@@ -3,8 +3,8 @@ import { createLibrary, useStateField, useTriggerAction, type ComponentRenderer 
 import { INLINE_MARK, inlineMarks } from '../cost.js';
 import { KitButton, usePart, useUiKit, type CodeToken, type ExplainerParts } from '../../ui/kit.js';
 import { Chart as BuiltinChart } from '../../ui/visual.js';
-import { JOIN_TYPES, joinForRegions, joinType, openuiFunctions } from './functions.js';
-import { OPENUI_ROOT, openuiComponents, type OpenUIComponentName, type OpenUIProps } from './schema.js';
+import { JOIN_TYPES, joinForRegions, joinType } from './functions.js';
+import { fullExplainerCatalog, type ExplainerCatalog, type OpenUIComponentName, type OpenUIProps } from './schema.js';
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
 const useParts = (): ExplainerParts => useUiKit().explainer ?? {};
@@ -731,14 +731,30 @@ const outputUnits: Partial<Record<OpenUIComponentName, (props: never) => number>
   Quiz: inlineOutputUnits(['question', 'options', 'explanation']),
 };
 
-/** The explainer catalog's schemas with their renderers. Controls, the chart
- * plot and code colouring come from the app's kit (`UiKit.explainer`). */
-export const explainerLibrary = createLibrary({
-  root: OPENUI_ROOT,
-  functions: openuiFunctions,
-  components: Object.entries(openuiComponents).map(([name, definition]) => ({
-    ...definition,
-    component: renderers[name as OpenUIComponentName] as ComponentRenderer,
-    outputUnits: outputUnits[name as OpenUIComponentName],
-  })),
-});
+/** A catalog's components with their renderers, as an OpenUI library.
+ * Every core and data pack component has a renderer here; components of
+ * your own packs need `renderers` (and `outputUnits` if they draw more than
+ * their props). Controls, the chart plot and code colouring come from the
+ * app's kit (`UiKit.explainer`). */
+export function createExplainerLibrary(
+  catalog: ExplainerCatalog,
+  extra: { renderers?: Record<string, ComponentRenderer<never>>; outputUnits?: Record<string, (props: never) => number> } = {},
+) {
+  return createLibrary({
+    root: catalog.root,
+    functions: catalog.functions,
+    components: Object.entries(catalog.components).map(([name, definition]) => {
+      const component = extra.renderers?.[name] ?? (renderers as Record<string, ComponentRenderer<never> | undefined>)[name];
+      if (!component) throw new Error(`No renderer for the explainer component ${name}; pass it in renderers`);
+      return {
+        ...definition,
+        component: component as ComponentRenderer,
+        outputUnits: extra.outputUnits?.[name] ?? outputUnits[name as OpenUIComponentName],
+      };
+    }),
+  });
+}
+
+/** The full catalog (`fullExplainerCatalog`: core and data pack) with its
+ * renderers. */
+export const explainerLibrary = createExplainerLibrary(fullExplainerCatalog);

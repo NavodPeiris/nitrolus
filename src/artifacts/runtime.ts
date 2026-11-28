@@ -3,6 +3,10 @@ import { defaultTreeAdapter, parse, parseFragment, serialize, type DefaultTreeAd
 import { themeScript, themeStyle, type ArtifactTheme } from './theme.js';
 import { ArtifactValidationError, elements, parseArtifact, textOf, type ArtifactPolicy } from './validate.js';
 import type { ArtifactTemplate } from './templates.js';
+import { kitBundles, kitCss, kitScript } from './kit/bundles.js';
+import type { KitPlan } from './kit/check.js';
+import { DEFAULT_KIT_NAMES, type KitNames } from './kit/core/names.js';
+import { packConfig, type KitPack, type KitPackConfig } from './kit/core/packs.js';
 
 export { ArtifactValidationError, type ArtifactTheme };
 
@@ -34,8 +38,18 @@ export interface RuntimeOptions {
    * `nitrolus-artifact`. */
   namespace?: string;
   /** Library code to load before the page's scripts (e.g. a chart
-   * library's UMD bundle), named for the runtime version. */
-  libraries?: { name: string; code: string }[];
+   * library's UMD bundle), named for the runtime version. A library with a
+   * `global` (e.g. `Chart`) is left out of 3D scene-kit pages that don't
+   * use it, to keep them under the size limit. */
+  libraries?: ArtifactLibrary[];
+  /** Let pages use the scene kit: animated, autoplaying explainers from a
+   * JSON scene script (`kitInstructions` teaches the model). Injected only
+   * into pages that use it. `true` is the core (films, walkthroughs and
+   * snapshots of code, charts of declared numbers, custom drawings);
+   * `packs: [dataPack()]` adds tables, SQL, datasets and statistics.
+   * `global` is the page's kit API (default `Kit`); `three` allows its 3D
+   * extension (default true). Off by default. */
+  kit?: boolean | { global?: string; three?: boolean; packs?: readonly KitPack[] };
   /** The theme layer's version, recorded with each revision so viewers know
    * what a page expects. Default `<prefix>-html-v1`. */
   htmlVersion?: string;
@@ -55,10 +69,21 @@ export interface ArtifactRuntime {
   dataId: string;
   css: string;
   script: string;
-  libraries: { name: string; code: string }[];
+  libraries: ArtifactLibrary[];
   maxPreparedBytes: number;
   policy: ArtifactPolicy;
+  /** The scene kit, when pages may use it. */
+  kit?: { names: KitNames; three: boolean; packs: KitPackConfig };
 }
+
+export interface ArtifactLibrary {
+  name: string;
+  code: string;
+  /** The global it defines, e.g. `Chart`. */
+  global?: string;
+}
+
+const NAME = /^[A-Za-z_$][\w$-]*$/;
 
 /** The runtime injected into every page: theme variables and components,
  * the theme API, libraries, and the content security policy. */
@@ -73,6 +98,14 @@ export function artifactRuntime(options: RuntimeOptions & { policy?: ArtifactPol
   }));
   const htmlVersion = options.htmlVersion ?? `${prefix}-html-v1`;
   const layer = { prefix, globalName, namespace, theme: options.theme ?? defaultArtifactTheme };
+  const kitOption = options.kit === true ? {} : options.kit || undefined;
+  const kit = kitOption && {
+    names: { global: kitOption.global ?? DEFAULT_KIT_NAMES.global, prefix, namespace, themeGlobal: globalName },
+    three: kitOption.three ?? true,
+    packs: packConfig(kitOption.packs),
+  };
+  if (kit && !Object.values(kit.names).every((name) => NAME.test(name)))
+    throw new Error('Kit names (global, prefix, namespace, globalName) must be plain identifiers');
   return {
     prefix,
     namespace,
@@ -84,7 +117,8 @@ export function artifactRuntime(options: RuntimeOptions & { policy?: ArtifactPol
     script: options.script ?? themeScript(layer),
     libraries,
     maxPreparedBytes: options.maxPreparedBytes ?? 1024 * 1024,
-    policy: { ...options.policy, prefix },
+    policy: { ...options.policy, prefix, ...(kit && { kit }) },
+    ...(kit && { kit }),
   };
 }
 
@@ -103,14 +137,19 @@ const scriptSafeJson = (data: unknown) =>
  * needed), inline styles and inline images: no network, frames, forms or
  * workers.
  */
-function injectRuntime(doc: Tree.Document, runtime: ArtifactRuntime) {
+function injectRuntime(doc: Tree.Document, runtime: ArtifactRuntime, plan?: KitPlan) {
   const head = elements(doc).find((node) => node.tagName === 'head');
   if (!head) throw new Error('The page has no head');
   const marker = `data-${runtime.prefix}-runtime`;
+  const libraries = libraryPlan(runtime, plan);
+  // The kit goes after the theme layer, which it reads, and before the
+  // page's own scripts, which call it.
+  const kit = plan && runtime.kit ? kitMarkup(runtime, plan, marker) : [];
   const markup = [
+    ...[...kit].reverse(),
     `<script ${marker}>${runtime.script}</script>`,
     `<style ${marker}>${runtime.css}</style>`,
-    ...[...runtime.libraries].reverse().map((library) => `<script ${marker}>${library.code}</script>`),
+    ...[...libraries].reverse().map((library) => `<script ${marker}>${library.code}</script>`),
   ];
   // Each is inserted first: the libraries end up first, in order, then the
   // theme stylesheet and the theme script, which themes them.
@@ -134,9 +173,38 @@ function injectRuntime(doc: Tree.Document, runtime: ArtifactRuntime) {
  * Throws `ArtifactValidationError` with diagnostics the model can fix.
  */
 export function prepareArtifact(source: string, runtime: ArtifactRuntime) {
-  const { document, diagnostics } = parseArtifact(source, runtime.policy);
+  const { document, diagnostics, kit } = parseArtifact(source, runtime.policy);
   if (!document) throw new ArtifactValidationError(diagnostics);
-  return { ...injectRuntime(document, runtime), runtimeVersion: runtime.version };
+  return { ...injectRuntime(document, runtime, kit), runtimeVersion: kit && runtime.kit ? kitRuntimeVersion(runtime, kit) : runtime.version };
+}
+
+/** The libraries a page gets: all of them, except that a 3D kit page leaves
+ * out a library whose global it doesn't read. */
+function libraryPlan(runtime: ArtifactRuntime, plan?: KitPlan) {
+  if (!plan?.three) return runtime.libraries;
+  return runtime.libraries.filter((library) => !library.global || plan.globals.has(library.global));
+}
+
+function kitMarkup(runtime: ArtifactRuntime, plan: KitPlan, marker: string) {
+  const bundles = kitBundles();
+  const names = runtime.kit!.names;
+  return [
+    `<style ${marker}>${kitCss(bundles.kit.css ?? '', names.prefix)}</style>`,
+    `<script ${marker}>${kitScript(bundles.kit, names, runtime.kit!.packs)}</script>`,
+    ...(plan.three ? [`<script ${marker}>${kitScript(bundles.three, names)}</script>`] : []),
+  ];
+}
+
+/** A kit page's runtime version: the libraries it got, the kit, 3D if used,
+ * then the theme layer, last as always, e.g. `chart.js@4/kit@1/nl-html-v1`. */
+function kitRuntimeVersion(runtime: ArtifactRuntime, plan: KitPlan) {
+  const bundles = kitBundles();
+  return [
+    ...libraryPlan(runtime, plan).map((library) => library.name),
+    bundles.kit.version,
+    ...(plan.three ? [bundles.three.version] : []),
+    runtime.htmlVersion,
+  ].join('/');
 }
 
 /** The runtime version of a page rendered from `template`. */

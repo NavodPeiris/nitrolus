@@ -171,7 +171,8 @@ const AGGREGATES = {
   max: (values: Array<number>) => (values.length ? Math.max(...values) : null),
 };
 
-export const openuiFunctions = [
+/** The data pack's functions: joins and grouping (`dataExplainerPack`). */
+export const dataFunctions = [
   defineFunction({
     name: 'Join',
     description: `SQL join of two arrays of objects on leftKey = rightKey, with SQL semantics: one row per matching pair (a key repeated on both sides multiplies rows) and NULL keys never match. type is one of ${Object.keys(JOIN_TYPES).join(', ')}. Returns rows {kind, l, r}: kind is "both" (a matched pair), "left" or "right" (an unmatched row from that side, the other side null) or "cross"; l and r are the joined objects, so read fields as row.l.name.`,
@@ -244,6 +245,11 @@ export const openuiFunctions = [
       });
     },
   }),
+];
+
+/** Number helpers every catalog gets: maths over a value or an array, and
+ * ranges for chart axes. */
+export const mathFunctions = [
   defineFunction({
     name: 'Sqrt',
     description: 'Square root of a number, or of each number in an array.',
@@ -297,3 +303,6 @@ export const openuiFunctions = [
     },
   }),
 ];
+
+/** Every function of the full catalog (data pack first, then the maths). */
+export const openuiFunctions = [...dataFunctions, ...mathFunctions];

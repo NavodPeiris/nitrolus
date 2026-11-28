@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNION vs UNION ALL</title>
+</head>
+<body>
+<main id="stage">Stacking two lists of cities: what UNION removes and UNION ALL keeps (illustrative data)</main>
+<script type="application/json" id="ab-scenes">
+{
+  "version": 1,
+  "title": "UNION vs UNION ALL",
+  "takeaway": "UNION ALL stacks every row; UNION also removes duplicate rows, which costs a comparison and can hide real repeats.",
+  "objects": [
+    { "id": "cust", "type": "table", "title": "customers.city", "dataset": "customers", "alias": "c", "columns": ["city"] },
+    { "id": "dept", "type": "table", "title": "departments.location", "dataset": "departments", "alias": "d", "columns": ["location"] },
+    { "id": "sql", "type": "code", "language": "sql", "code": "SELECT city FROM customers\nUNION ALL\nSELECT location FROM departments;" },
+    { "id": "all", "type": "table", "derive": { "op": "union_all", "left": "cust", "right": "dept" } },
+    { "id": "once", "type": "table", "derive": { "op": "union", "left": "cust", "right": "dept" } }
+  ],
+  "scenes": [
+    { "title": "Two lists", "caption": "Customer cities and department locations: London appears in both, and one city is NULL.", "show": ["cust", "dept", "sql"],
+      "actions": [ { "do": "highlight", "target": "cust", "where": { "col": "city", "op": "=", "value": "London" }, "tone": "warn" } ] },
+    { "title": "UNION ALL stacks", "caption": "UNION ALL keeps all {rows:all} rows, repeats included. Columns line up by position, not name.", "show": ["cust", "dept", "all", "sql"],
+      "actions": [ { "do": "lines", "target": "sql", "lines": [2] }, { "do": "build", "target": "all" } ] },
+    { "title": "UNION removes repeats", "caption": "UNION keeps {rows:once} rows: each London row after the first is dropped, and so is nothing else.", "show": ["all", "once"],
+      "actions": [ { "do": "build", "target": "once" }, { "do": "note", "target": "once", "text": "Duplicates are compared on every column, NULL equal to NULL." } ] }
+  ]
+}
+</script>
+<script>AB.present(document.getElementById('stage'));</script>
+</body>
+</html>

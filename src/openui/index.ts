@@ -127,6 +127,7 @@ export const DEFAULT_OPENUI_RULES = [
   "There is no sqrt, pow or log: precompute values into arrays and index them by the control value, e.g. values[($n - 100) / 100].",
   "Table rows and chart series need exactly one value per column or label.",
   "Do not define functions of your own.",
+  "Add a quiz or practice questions only when the user asked for practice; never add one on your own.",
 ];
 
 const FORBIDDEN_STEPS = new Set(["OpenUrl", "ToAssistant", "Run"]);

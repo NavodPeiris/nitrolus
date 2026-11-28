@@ -2436,3 +2436,35 @@ th[data-numeric] .nl-sort-button { flex-direction: row-reverse; }
   height: 1rem;
 }
 }
+
+/* Artifact viewer: a scene-script explainer's step timeline in the header */
+@layer nitrolus {
+  .nl-artifact > .nl-header { flex-wrap: wrap; align-items: center; }
+  .nl-timeline { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 18rem; }
+  .nl-timeline-toggle {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: 1.75rem; height: 1.75rem; margin-right: 4px; padding: 0;
+    font: inherit; font-size: 0.7rem; color: var(--nl-fg); background: transparent;
+    border: 1px solid var(--nl-border); border-radius: 999px; cursor: pointer;
+  }
+  .nl-timeline-toggle:hover { background: var(--nl-surface-2); }
+  .nl-timeline-step {
+    display: flex; align-items: center; flex: 1 1 0; min-width: 0; height: 1.5rem;
+    padding: 0; background: none; border: 0; border-radius: 4px; cursor: pointer;
+  }
+  .nl-timeline-track {
+    position: relative; width: 100%; height: 4px; overflow: hidden;
+    border-radius: 999px; background: var(--nl-surface-2);
+  }
+  .nl-timeline-step:hover .nl-timeline-track { background: var(--nl-border); }
+  .nl-timeline-fill {
+    position: absolute; inset: 0; border-radius: 999px; background: var(--nl-accent);
+    transform-origin: left; transition: transform 0.3s linear;
+  }
+  .nl-timeline-count { flex: none; margin-left: 6px; color: var(--nl-muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+  .nl-timeline-toggle:focus-visible,
+  .nl-timeline-step:focus-visible { outline: 2px solid var(--nl-focus); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .nl-timeline-fill { transition: none; } }
+  /* Under the header row on a narrow viewer. */
+  @media (max-width: 640px) { .nl-artifact .nl-timeline { order: 3; flex-basis: 100%; } }
+}

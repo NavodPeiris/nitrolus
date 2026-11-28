@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revenue by month</title>
+</head>
+<body>
+<main id="stage">From rows to a chart: total revenue by month with GROUP BY (illustrative data)</main>
+<script type="application/json" id="ab-scenes">
+{
+  "version": 1,
+  "title": "Revenue by month",
+  "takeaway": "A chart is a picture of a grouped table: GROUP BY month turns eleven sales rows into four points, and a missing row means a smaller bar, not a gap.",
+  "objects": [
+    { "id": "sales", "type": "table", "dataset": "sales", "alias": "s" },
+    { "id": "sql", "type": "code", "language": "sql", "code": "SELECT month, SUM(revenue) AS revenue, MAX(revenue) AS best_region\nFROM sales\nGROUP BY month\nORDER BY month;" },
+    { "id": "monthly", "type": "table", "title": "Revenue by month",
+      "derive": { "op": "group", "source": "sales", "by": ["month"], "aggs": [ { "fn": "sum", "col": "revenue", "as": "revenue" }, { "fn": "max", "col": "revenue", "as": "best_region" } ] } },
+    { "id": "bars", "type": "chart", "source": "monthly", "x": "month", "y": "revenue", "title": "Revenue" },
+    { "id": "trend", "type": "chart", "source": "monthly", "x": "month", "y": ["revenue", "best_region"], "kind": "line", "title": "Total and best region" }
+  ],
+  "scenes": [
+    { "title": "Eleven sales rows", "caption": "Each row is one region's month. East has no row for March.", "show": ["sales", "sql"],
+      "actions": [ { "do": "highlight", "target": "sales", "where": { "col": "region", "op": "=", "value": "East" }, "tone": "warn" }, { "do": "lines", "target": "sql", "lines": [2] } ] },
+    { "title": "Group, then plot", "caption": "GROUP BY month sums each month's rows; the chart draws one bar per resulting row.", "show": ["monthly", "bars", "sql"],
+      "actions": [ { "do": "lines", "target": "sql", "lines": [1, 3] }, { "do": "build", "target": "monthly" } ] },
+    { "title": "The dip is real", "caption": "March is lowest because East sold nothing that month, not because the other regions slowed.", "show": ["bars"],
+      "actions": [ { "do": "highlight", "target": "bars", "rows": [2], "tone": "warn" }, { "do": "note", "target": "bars", "row": 2, "text": "Only North and South sold in March.", "tone": "warn" } ] },
+    { "title": "Two series", "caption": "As lines, the total and the best region's revenue rise together; the gap between them is what the other regions add.", "show": ["trend"],
+      "actions": [] }
+  ]
+}
+</script>
+<script>AB.present(document.getElementById('stage'));</script>
+</body>
+</html>

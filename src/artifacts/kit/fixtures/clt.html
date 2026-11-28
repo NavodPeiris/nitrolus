@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Central Limit Theorem</title>
+</head>
+<body>
+<main id="stage">The Central Limit Theorem, shown with simulated coffee-shop wait times (illustrative data)</main>
+<script type="application/json" id="ab-scenes">
+{
+  "version": 1,
+  "title": "Why averages look normal: the Central Limit Theorem",
+  "takeaway": "Averages of n independent draws pile up in a near-normal bell around the true mean, with spread σ/√n, even when the data itself is skewed. Bigger samples give tighter averages.",
+  "objects": [
+    { "id": "waits", "type": "dist", "title": "Single wait times", "unit": "min", "seed": 7,
+      "population": { "kind": "exponential", "rate": 0.25 } },
+    { "id": "means", "type": "dist", "title": "Averages of many samples", "unit": "min", "seed": 11, "domain": [0, 10],
+      "population": { "kind": "exponential", "rate": 0.25 } },
+    { "id": "strip", "type": "custom", "title": "One sample", "height": 170 }
+  ],
+  "scenes": [
+    { "title": "Skewed single waits", "caption": "Wait times at a coffee shop are skewed: most customers wait a few minutes, a few wait much longer. The true mean is 4 minutes.",
+      "show": ["waits"],
+      "actions": [
+        { "do": "sample", "target": "waits", "n": 1, "repeats": 5000 },
+        { "do": "fit", "target": "waits" } ] },
+    { "title": "One sample, one average", "caption": "Now take a sample of 5 customers and average their waits. One sample gives one average.",
+      "show": ["waits", "strip"],
+      "actions": [ { "do": "call", "target": "strip", "fn": "oneSample", "args": { "n": 5 } } ] },
+    { "title": "Averages of 5 waits", "caption": "Repeat that 4,000 times and plot the averages on a zoomed-in 0 to 10 minute axis. They're already less skewed, and far less spread out than single waits.",
+      "show": ["waits", "means"],
+      "actions": [ { "do": "sample", "target": "means", "n": 5, "repeats": 4000 } ] },
+    { "title": "Averages of 30 waits", "caption": "With 30 customers per sample, the averages form a near-normal bell centred on 4 minutes, exactly as the CLT predicts.",
+      "show": ["waits", "means"],
+      "actions": [
+        { "do": "sample", "target": "means", "n": 30, "repeats": 4000 },
+        { "do": "fit", "target": "means" } ] },
+    { "title": "Standard error: σ/√n", "caption": "The bell's width is the standard error, σ/√n = 4/√30 ≈ 0.73 minutes. Four times the sample size halves it.",
+      "show": ["means", "strip"],
+      "actions": [
+        { "do": "call", "target": "strip", "fn": "oneSample", "args": { "n": 30 } },
+        { "do": "note", "target": "means", "text": "Standard error = σ/√n. It shrinks with sample size, not with the shape of the data.", "tone": "accent" } ] }
+  ]
+}
+</script>
+<script>
+// Draws one sample of n exponential waits (mean 4 min) as dots on a 0 to 24 minute line, then its average.
+AB.register('oneSample', async function (ctx, args) {
+  var n = args.n;
+  var ns = 'http://www.w3.org/2000/svg';
+  var width = 600;
+  var height = 150;
+  var scale = function (minutes) { return 30 + (Math.min(minutes, 24) / 24) * (width - 60); };
+  var svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+  svg.setAttribute('width', '100%');
+  svg.setAttribute('height', '100%');
+  svg.setAttribute('role', 'img');
+  var shape = function (tag, attrs, style) {
+    var node = document.createElementNS(ns, tag);
+    Object.keys(attrs).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+    Object.keys(style || {}).forEach(function (key) { node.style[key] = style[key]; });
+    svg.appendChild(node);
+    return node;
+  };
+  shape('line', { x1: 30, x2: width - 30, y1: 110, y2: 110 }, { stroke: 'var(--ab-border)', strokeWidth: '2' });
+  for (var t = 0; t <= 24; t += 4) {
+    var label = shape('text', { x: scale(t), y: 132, 'text-anchor': 'middle' }, { fill: 'var(--ab-muted)', fontSize: '12px' });
+    label.textContent = t + (t === 24 ? '+ min' : '');
+  }
+  ctx.stage.replaceChildren(svg);
+  var draws = [];
+  for (var i = 0; i < n; i++) draws.push(-Math.log(1 - ctx.random()) * 4);
+  var arrivals = draws.map(function (minutes, i) {
+    var dot = shape('circle', { cx: scale(minutes), cy: 96 - (i % 4) * 11, r: 5 }, { fill: 'var(--ab-chart-1)', opacity: '0.85' });
+    return ctx.animate(dot, [{ transform: 'translateY(-70px)', opacity: 0 }, { transform: 'none', opacity: 0.85 }], { duration: 420, delay: i * (n > 10 ? 35 : 120), fill: 'backwards' });
+  });
+  await Promise.all(arrivals);
+  var mean = draws.reduce(function (a, b) { return a + b; }, 0) / n;
+  var x = scale(mean);
+  var marker = shape('line', { x1: x, x2: x, y1: 30, y2: 112 }, { stroke: 'var(--ab-chart-3)', strokeWidth: '3' });
+  var text = shape('text', { x: x, y: 22, 'text-anchor': 'middle' }, { fill: 'var(--ab-text)', fontSize: '13px', fontWeight: '600' });
+  text.textContent = 'average of ' + n + ' = ' + mean.toFixed(2) + ' min';
+  svg.setAttribute('aria-label', n + ' wait times; their average is ' + mean.toFixed(2) + ' minutes');
+  await ctx.animate(marker, [{ opacity: 0 }, { opacity: 1 }], { duration: 400 });
+  await ctx.animate(text, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+});
+AB.present(document.getElementById('stage'));
+</script>
+</body>
+</html>

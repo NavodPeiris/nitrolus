@@ -130,7 +130,9 @@ export function extractFenced(text: string, labels: readonly string[] = []): str
 /** Words that mean a page computes numbers (statistics, finance, formulas).
  * A model writing without reasoning tends to get those wrong, so keep some
  * reasoning on for such requests. Plain SQL aggregates (SUM, AVG, COUNT)
- * don't count: those come out right without reasoning. */
+ * don't count: those come out right without reasoning. A heuristic for
+ * numeric pages, the default of `GenerateArtifactOptions.needsReasoning`;
+ * other domains pass their own test. */
 const CALCULATION =
   /\b(mean vs\.? median|median|outliers?|weighted (average|mean)|lift|a\/b|conversion rate|break-?even|profit margin|margin|percent(age)? change|ratio|odds|margin of error|confidence (interval|level)|standard (deviation|error)|std\.? ?dev|variance|sample size|probabilit|p-?value|z-?score|t-?test|chi-?squared?|hypothesis|significan|distribution|regression|correlation|percentile|quantile|statistic|formula|calculat|comput(e|ing) (the )?(value|result)|square root|sqrt|exponent|logarithm|compound (interest|growth)|interest rate|growth rate|cagr|npv|irr|roi|amortization|expected value|simulat|forecast|bayes)/i;
 

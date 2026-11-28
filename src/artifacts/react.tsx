@@ -1,17 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ToolCall } from "../client/resolver.js";
 import type { BuiltinRenderer } from "../react/registry.js";
-import { ArtifactFrame } from "./viewer.js";
+import {
+  ArtifactFrame,
+  ArtifactPlaybackTimeline,
+  type ArtifactPlayback,
+  type ArtifactPlaybackCommand,
+} from "./viewer.js";
 export {
   ArtifactFrame,
+  ArtifactPlaybackTimeline,
   ArtifactViewerBody,
   ArtifactViewerToolbar,
+  MAX_PLAYBACK_STEPS,
   artifactFileName,
+  readArtifactPlayback,
   useArtifactViewerState,
   type ArtifactFrameProps,
   type ArtifactFrameState,
+  type ArtifactPlayback,
+  type ArtifactPlaybackCommand,
   type ArtifactTheme,
   type ArtifactThemeState,
+  type ArtifactTimelineLabels,
   type ArtifactViewerAction,
   type ArtifactViewerControls,
 } from "./viewer.js";
@@ -62,6 +73,11 @@ export function ArtifactViewer({
   const [error, setError] = useState<string | undefined>();
   const [theme, setTheme] = useState(appTheme);
   const [locked, setLocked] = useState(false);
+  // A scene-script explainer's steps, shown in the header.
+  const [playback, setPlayback] = useState<ArtifactPlayback>();
+  const playbackCommand = useRef<
+    ((command: ArtifactPlaybackCommand) => void) | undefined
+  >(undefined);
   useEffect(() => setTheme(appTheme), [appTheme]);
 
   useEffect(() => {
@@ -86,6 +102,7 @@ export function ArtifactViewer({
     let live = true;
     setPage(undefined);
     setLocked(false);
+    setPlayback(undefined);
     fetch(
       `${api}/${encodeURIComponent(artifactId)}/revisions/${current}/content`,
       { ...init, cache: "no-store" },
@@ -147,6 +164,12 @@ export function ArtifactViewer({
     >
       <div className="nl-header">
         <p className="nl-title">{meta?.name ?? "Page"}</p>
+        {playback && !native && (
+          <ArtifactPlaybackTimeline
+            playback={playback}
+            onCommand={(command) => playbackCommand.current?.(command)}
+          />
+        )}
         <div className="nl-actions">
           <button
             type="button"
@@ -199,6 +222,8 @@ export function ArtifactViewer({
           shellUrl={shellUrl}
           namespace={namespace}
           height={height}
+          onPlayback={setPlayback}
+          playbackCommand={playbackCommand}
           onThemeState={({ theme: lockedTheme, locked: themeLocked }) => {
             if (!themeLocked) return;
             setLocked(true);
@@ -246,8 +271,11 @@ export function artifactCard(
           artifactId?: string;
           revision?: number;
           failure?: string;
+          skipped?: string;
         }
       | undefined;
+    // Not run: another visual already answers this reply. Nothing to show.
+    if (output?.success === false && output.skipped) return null;
     if (call.status === "failed" || output?.success === false)
       return (
         <div className="nl-surface nl-invalid" role="note">

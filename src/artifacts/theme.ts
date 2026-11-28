@@ -56,7 +56,16 @@ export function themeStyle({ prefix: p, theme }: ThemeLayerOptions): string {
   // and any the runtime marks with data-<prefix>-layout at load) space with gap.
   const LAYOUT = `.${p}-grid,.${p}-row,.${p}-spread,.${p}-split,.${p}-segmented,.${p}-tabs,.${p}-steps,[style*="grid"],[style*="flex"],[data-${p}-layout]`;
   const flow = (containers: string) => `:where(:is(${containers}):not(${LAYOUT}))`;
-  const BASE_STYLE = `:where(h1,h2,h3,h4){margin:0;line-height:1.25;letter-spacing:-.015em}
+  // Thin scrollbars in the theme's colours: the standard properties (Firefox,
+  // Chromium) inherit from html; the -webkit- rules cover Safari.
+  const SCROLLBAR_STYLE = `:where(html){scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--${p}-text) 26%,transparent) transparent}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:color-mix(in srgb,var(--${p}-text) 26%,transparent) padding-box}
+  ::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--${p}-text) 42%,transparent) padding-box}
+  ::-webkit-scrollbar-corner{background:transparent}`;
+  const BASE_STYLE = `${SCROLLBAR_STYLE}
+  :where(h1,h2,h3,h4){margin:0;line-height:1.25;letter-spacing:-.015em}
   :where(h1){font-size:clamp(1.5rem,1.15rem + 1.4vw,2.125rem);font-weight:700;letter-spacing:-.025em;line-height:1.15}
   :where(h2){font-size:1.25rem;font-weight:650}
   :where(h3){font-size:1.0625rem;font-weight:600}

@@ -2,29 +2,52 @@ import type { LanguageModel, LanguageModelUsage } from "ai";
 import * as z from "zod";
 import { defineTool } from "../core/tool.js";
 import {
+  ArtifactDeadlineError,
   ArtifactInputLimitError,
   ArtifactOutputLimitError,
   ArtifactTimeoutError,
+  artifactCallBudget,
   generateArtifact,
+  type ArtifactCallBudget,
   type ArtifactFailure,
   type GenerateArtifactOptions,
 } from "./generate.js";
+import type { SkippedVisual, VisualTurnGuard } from "./visual-guard.js";
 import { ArtifactValidationError, dataFromPrepared, templateIdFromRuntime, type ArtifactRuntime } from "./runtime.js";
 import { ArtifactConflictError, ArtifactNotFoundError, type ArtifactStore } from "./store.js";
 import type { ArtifactFormat } from "./format.js";
 import type { ArtifactTemplate } from "./templates.js";
 
 /** Per-turn state: artifact calls run one at a time, and after too many
- * failures the rest are refused. The app can read it to refund a turn that
- * only produced failed artifacts. */
+ * failures, or once the turn's model calls are spent, the rest are refused.
+ * The app can read it to refund a turn that only produced failed artifacts. */
 export interface ArtifactTurn {
   attempted: number;
   succeeded: number;
   failures: number;
   queue: Promise<unknown>;
+  /** Model calls every artifact request in the turn shares, retries
+   * included, so asking again never starts a fresh budget. */
+  budget?: ArtifactCallBudget;
+  /** When the turn ends (epoch ms): no generation call starts that could not
+   * finish before it. */
+  deadline?: number;
 }
 
-export const artifactTurn = (): ArtifactTurn => ({ attempted: 0, succeeded: 0, failures: 0, queue: Promise.resolve() });
+/** A turn's state. `calls` is its model-call budget (default 5: a
+ * generation, two repairs and a simpler recovery of two). */
+export const artifactTurn = (options: { deadline?: number; calls?: number } = {}): ArtifactTurn => ({
+  attempted: 0,
+  succeeded: 0,
+  failures: 0,
+  queue: Promise.resolve(),
+  budget: artifactCallBudget(options.calls),
+  ...(options.deadline !== undefined && { deadline: options.deadline }),
+});
+
+/** Whether the turn has used its failed calls or its model calls. */
+export const artifactTurnExhausted = (turn: ArtifactTurn, maxFailedCalls = DEFAULT_MAX_FAILED_ARTIFACT_CALLS) =>
+  turn.failures >= maxFailedCalls || (!!turn.budget && turn.budget.calls >= turn.budget.max);
 export const DEFAULT_MAX_FAILED_ARTIFACT_CALLS = 2;
 
 /** Runs calls sequentially, refusing work after the failure budget is used.
@@ -37,7 +60,7 @@ export async function serializeArtifactCall<Result extends { success: boolean }>
   maxFailedCalls = DEFAULT_MAX_FAILED_ARTIFACT_CALLS,
 ): Promise<Result> {
   const next = turn.queue.then(async () => {
-    if (turn.failures >= maxFailedCalls) return refuse();
+    if (artifactTurnExhausted(turn, maxFailedCalls)) return refuse();
     try {
       const { replay, ...result } = await work();
       if (!replay) {
@@ -65,13 +88,19 @@ export interface ArtifactToolContext {
   context?: string;
   /** Recent conversation, oldest first. */
   conversation?: GenerateArtifactOptions["conversation"];
+  /** The turn's one-visual-answer guard (`createVisualTurnGuard`): a
+   * free-form HTML page claims `visualKind`, and is skipped when another
+   * visual answer holds the turn. */
+  visualGuard?: VisualTurnGuard;
 }
 
 export type ArtifactToolFailure = ArtifactFailure | "stale-revision" | "conflict" | "not-found" | "turn-limit";
 
 export type ArtifactToolOutput =
   | { success: true; artifactId: string; revision: number; name: string }
-  | { success: false; failure: ArtifactToolFailure; message: string };
+  | { success: false; failure: ArtifactToolFailure; message: string }
+  /** Not run: another visual answer holds the turn. Neither a success nor a failure. */
+  | SkippedVisual;
 
 /** The part of `ArtifactStore` the tools use. */
 export type ArtifactToolStore = Pick<ArtifactStore, "findOperation" | "create" | "revise" | "get" | "content">;
@@ -145,6 +174,9 @@ export interface ArtifactToolsOptions<CTX extends ArtifactToolContext = Artifact
   normalizeName?: (name: string) => string;
   names?: { create?: string; revise?: string };
   onError?: (failure: ArtifactToolFailure, error: unknown) => void;
+  /** The kind a free-form HTML page claims on the turn's `visualGuard`.
+   * Default `explainer`. */
+  visualKind?: string;
 }
 
 const STOP = "Do not call an artifact tool again for this request.";
@@ -156,13 +188,14 @@ export const ARTIFACT_FAILURE_MESSAGES: Record<ArtifactToolFailure, string> = {
   "input-limit": `The request has too much context to build an artifact. ${STOP} Tell the user and offer a smaller, more focused artifact.`,
   timeout: `Artifact generation timed out. ${STOP} Tell the user and offer a simpler version.`,
   "output-limit": `The artifact was too large to generate. ${STOP} Tell the user and offer a smaller size or a version with fewer sections.`,
-  invalid:
-    "The generated artifact failed validation three times. You may retry once with a simpler request (fewer sections and interactive parts); if that also fails, tell the user it could not be created.",
+  // The generator already repaired, and with calls and time left tried a simpler version, inside the request.
+  invalid: `The artifact failed validation after its repair attempts. ${STOP} Tell the user it could not be created and offer a simpler version.`,
+  deadline: `There was not enough time left in this reply to build the artifact. ${STOP} Tell the user and offer to build it in the next message.`,
   "stale-revision": "Use the artifact ID and revision from its latest successful result to revise it.",
   conflict: "Artifact changed. Ask the user to confirm which newer revision to change before trying again.",
   "not-found": `Artifact or revision not found. ${STOP} Tell the user.`,
   unknown: `Artifact could not be created because of a service error. ${STOP} Tell the user to try again later.`,
-  "turn-limit": `Artifact creation already failed twice in this reply, so this call was not run. ${STOP} Tell the user what went wrong and offer a simpler version.`,
+  "turn-limit": `This reply already used its artifact attempts, so this call was not run. ${STOP} Tell the user what went wrong and offer a simpler version.`,
 };
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -191,6 +224,7 @@ class FailedCall extends Error {
 
 const BUILTIN_ERRORS: [abstract new (...args: never[]) => Error, ArtifactToolFailure][] = [
   [ArtifactInputLimitError, "input-limit"],
+  [ArtifactDeadlineError, "deadline"],
   [ArtifactTimeoutError, "timeout"],
   [ArtifactOutputLimitError, "output-limit"],
   [ArtifactValidationError, "invalid"],
@@ -288,6 +322,9 @@ export function artifactTools<CTX extends ArtifactToolContext = ArtifactToolCont
       name: input.name,
       request: input.request,
       signal: (ctx as { signal?: AbortSignal }).signal,
+      // The turn's budget and deadline, shared by every request in it.
+      ...(ctx.artifactTurn.budget && { budget: ctx.artifactTurn.budget }),
+      ...(ctx.artifactTurn.deadline !== undefined && { deadline: ctx.artifactTurn.deadline }),
       ...extra,
       ...more,
       throwOnError: true,
@@ -304,35 +341,74 @@ export function artifactTools<CTX extends ArtifactToolContext = ArtifactToolCont
           result.success
             ? `Made "${result.name}" (artifact ${result.artifactId}, revision ${result.revision}). The user can see it; don't repeat its content.`
             : result.message;
+  const kit = options.runtime.kit;
+  /** The kind a visual explainer is built as: free-form HTML. */
+  const explainerKind = format ? "html" : "custom";
+  const sizeRule = size ? " Never ask how big it should be: pass size only when the user said (quick, short, in depth)." : "";
   const name = z.string().trim().min(1).max(200).describe(d.name ?? "Artifact name");
   const request = z
     .string()
     .min(1)
     .max(8000)
-    .describe(d.request ?? "What to explain or visualize, including relevant data; never include HTML");
+    .describe(
+      d.request ??
+        (kit
+          ? 'What the user wants to see or understand, in their own words ("the difference between UNION and UNION ALL", "monthly sales"), with their own data if they gave any. Do not plan the steps, layout or format: the builder chooses them. Never invent sample rows (the builder has built-in sample tables) and never include HTML'
+          : "What to explain or visualize, including relevant data; never include HTML"),
+    );
+  const createDescription = kit
+    ? "Makes and saves an artifact when the user asks to see, visualize or animate a concept, or asks for a chart, graph, simulation, explainer, presentation or artifact. " +
+      `For seeing or understanding a concept, make a visual explainer (kind "${explainerKind}"); a plain question in conversation is answered in the chat instead, never both. ` +
+      `A request to make an artifact about a concept is a visual explainer too${format ? '; use "custom" only for a tool the user operates (a calculator, dashboard or what-if explorer)' : ""}. ` +
+      "Prefer a template when one fits. Never add quiz or practice questions unless the user asked for them." +
+      sizeRule +
+      " Never put HTML in the chat or the arguments. If it fails, follow the failure message instead of retrying."
+    : "Makes an interactive page for the user (a chart, a cheat sheet, a small calculator...) when a page clearly beats a chat reply. Never add quiz or practice questions unless the user asked for them." +
+      sizeRule;
+  const createKinds = kit
+    ? [
+        ...templates.map((t) => `"${t.id}" (${t.purpose}; only for content the user gave)`),
+        `"${explainerKind}": a visual explainer, the default for explaining or visualizing a concept, in the format that suits the request: a step-by-step walkthrough, a side-by-side comparison or a single computed result (computed tables, sampling and distributions, diagrams${kit.three ? ", 3D" : ""}). A chart of sample data or of a computed result is one too`,
+        ...(format ? [`"custom": ${options.customDescription ?? "a tool the user operates with controls (a calculator, dashboard or what-if explorer)"}`] : []),
+      ].join("; ")
+    : kindsText;
 
   const create = defineTool({
     name: options.names?.create ?? "create-artifact",
-    description: d.create ?? "Makes an interactive page for the user (a chart, a cheat sheet, a small calculator...) when a page clearly beats a chat reply.",
+    description: d.create ?? createDescription,
     input: z.object({
       name,
       request,
-      template: template.optional().describe(d.template?.create ?? `The kind of page: ${kindsText}.`),
-      ...(size && { size: size.optional().describe(d.size?.create ?? "How much to build.") }),
+      template: template.optional().describe(d.template?.create ?? `The kind of page: ${createKinds}.`),
+      ...(size && { size: size.optional().describe(d.size?.create ?? "How much to build. Omit unless the user said how big it should be.") }),
     }) as z.ZodType<{ name: string; request: string; template?: string; size?: string }>,
     output,
     outcome: "execution",
     ui: { kind: "builtin", component: "artifact", from: "output" },
     ...(toModel && { toModel }),
-    execute: async (input: { name: string; request: string; template?: string; size?: string }, ctx: CTX & { toolCallId?: string }) =>
-      run(ctx, async (operationId) => {
+    execute: async (input: { name: string; request: string; template?: string; size?: string }, ctx: CTX & { toolCallId?: string }) => {
+      const kind = kindFor(input.template, undefined);
+      // A free-form HTML page is a visual answer: it claims the turn
+      // (synchronously, so parallel calls are covered). A skipped call never
+      // enters the queue, so it is neither a success nor a failure.
+      const freeForm = kind === "html" || (kind === "custom" && !format);
+      const claim = freeForm ? ctx.visualGuard?.claim(options.visualKind ?? "explainer") : undefined;
+      if (claim && "skipped" in claim) return claim.skipped;
+      const execution = run(ctx, async (operationId) => {
         const artifactName = normalize(input.name);
         const done = await options.store.findOperation(ctx.ownerId, operationId);
         if (done) return { success: true, artifactId: done.artifactId, revision: done.revision, name: artifactName, replay: true };
-        const content = await generate(ctx, operationId, { kind: kindFor(input.template, undefined), size: input.size, name: artifactName, request: input.request, isNew: true });
+        const content = await generate(ctx, operationId, { kind, size: input.size, name: artifactName, request: input.request, isNew: true });
         const saved = await options.store.create({ ownerId: ctx.ownerId, name: artifactName, threadId: ctx.threadId, operationId, content });
         return { success: true, artifactId: saved.artifact.id, revision: saved.revision, name: saved.artifact.name };
-      }),
+      });
+      if (claim)
+        execution.then(
+          (result) => claim.settle(result.success === true),
+          () => claim.settle(false),
+        );
+      return execution;
+    },
   });
 
   const revise = defineTool({

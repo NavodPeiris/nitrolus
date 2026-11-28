@@ -2,6 +2,9 @@ import { parse as parseJavaScript } from 'acorn';
 import { tokenize as tokenizeCss, TokenType, type CSSToken } from '@csstools/css-tokenizer';
 import { defaultTreeAdapter, parse, serialize, type DefaultTreeAdapterTypes as Tree, type Token } from 'parse5';
 import { fencedBlocks, unfencedText, wholeFence } from './format.js';
+import { checkKitMeta, collectFacts, drawingFacts, kitPlan, newKitScan, type KitPlan, type KitScan } from './kit/check.js';
+import { scenesId, type KitNames } from './kit/core/names.js';
+import type { KitPackConfig } from './kit/core/packs.js';
 
 /**
  * A problem in generated HTML, phrased for the model to fix. `rule` is a
@@ -29,6 +32,10 @@ export interface ArtifactPolicy {
   extraChecks?: (html: string) => Diagnostic[];
   /** Most diagnostics reported. Default 25. */
   maxDiagnostics?: number;
+  /** Pages may use the scene kit (`<names.global>.*` and one
+   * `#<prefix>-scenes` script), and its 3D extension when `three`. Set by
+   * `artifactRuntime({ kit })`. */
+  kit?: { names: KitNames; three: boolean; packs?: KitPackConfig };
 }
 
 export const BLOCKED_ELEMENTS = ['iframe', 'frame', 'frameset', 'object', 'embed', 'form', 'base', 'link', 'template', 'portal'];
@@ -100,7 +107,7 @@ type ScriptScope = { parent?: ScriptScope; names: Set<string>; functionScope: bo
  * parsed tree: a local `const top = 4` or a property named `open` is fine,
  * `window.fetch` and a bare `fetch` are not. Throws on a syntax error.
  */
-function blockedCapabilities(source: string, blocked: ReadonlySet<string>): string[] {
+function blockedCapabilities(source: string, blocked: ReadonlySet<string>, kit?: KitScan): string[] {
   const ast = parseJavaScript(source, { ecmaVersion: 'latest', sourceType: 'script' }) as unknown as AstNode;
   const scopes = new WeakMap<object, ScriptScope>();
   const bindings = new WeakSet<object>();
@@ -147,6 +154,7 @@ function blockedCapabilities(source: string, blocked: ReadonlySet<string>): stri
   };
   index(ast);
   const isBound = (name: string, scope?: ScriptScope): boolean => Boolean(scope && (scope.names.has(name) || isBound(name, scope.parent)));
+  const registrations: AstNode[] = [];
   const visit = (node: AstNode, parent?: AstNode, key?: string): void => {
     const scope = scopes.get(node);
     // Property names are not references; shorthand values are visited separately.
@@ -166,9 +174,16 @@ function blockedCapabilities(source: string, blocked: ReadonlySet<string>): stri
       found.add(member);
     else if (node.type === 'Identifier' && !propertyName && !bindings.has(node) && blocked.has(node.name) && !isBound(node.name, scope))
       found.add(node.name);
+    if (kit)
+      collectFacts(kit.facts, kit.names, node, {
+        isBound: (name) => isBound(name, scope),
+        reference: !propertyName && !bindings.has(node),
+        registrations,
+      });
     children(node).forEach(({ child, key }) => visit(child, node, key));
   };
   visit(ast);
+  if (kit) for (const [name, drawing] of drawingFacts(ast, registrations)) kit.facts.drawings.set(name, drawing);
   return [...found];
 }
 
@@ -392,8 +407,13 @@ function checkSource(source: string, add: (d: Diagnostic) => void) {
     add({ rule: 'missing-document', message: 'Provide one complete HTML document: <!DOCTYPE html>, then an <html> element' });
 }
 
-function checkDocument(doc: Tree.Document, policy: Required<Pick<ArtifactPolicy, 'prefix'>> & ArtifactPolicy, add: (d: Diagnostic) => void) {
+function checkDocument(
+  doc: Tree.Document,
+  policy: Required<Pick<ArtifactPolicy, 'prefix'>> & ArtifactPolicy,
+  add: (d: Diagnostic) => void,
+): KitPlan | undefined {
   const { prefix } = policy;
+  const kit = policy.kit ? newKitScan(policy.kit.names, policy.kit.three, policy.kit.packs) : undefined;
   const blockedElements = new Set([...BLOCKED_ELEMENTS, ...(policy.blockElements ?? [])]);
   const blockedGlobals = new Set(policy.blockGlobals ?? BLOCKED_GLOBALS);
   const simple = (rule: string, message: string) => add({ rule, message });
@@ -410,6 +430,8 @@ function checkDocument(doc: Tree.Document, policy: Required<Pick<ArtifactPolicy,
     if (blockedElements.has(node.tagName))
       simple(`unsupported-element:${BLOCKED_ELEMENTS.includes(node.tagName) ? node.tagName : 'other'}`, `Unsupported element: ${node.tagName}`);
     if (node.tagName === 'meta' && node.attrs.some((attr) => attr.name === 'http-equiv')) simple('http-equiv', 'Generated http-equiv metadata is forbidden');
+    if (kit && node.tagName === 'meta' && node.attrs.some((attr) => attr.name === 'name' && attr.value === `${kit.names.prefix}-kit`))
+      checkKitMeta(kit, node.attrs.find((attr) => attr.name === 'content')?.value, add);
     for (const attr of node.attrs) {
       const name = attr.prefix ? `${attr.prefix}:${attr.name}` : attr.name;
       if (name.startsWith('on') || SAFE_ATTRIBUTE_NAMES.has(name) || name.startsWith(`data-${prefix}-`)) {
@@ -426,13 +448,23 @@ function checkDocument(doc: Tree.Document, policy: Required<Pick<ArtifactPolicy,
     }
     if (node.tagName === 'style') checkCss(textOf(node), prefix, simple);
     if (node.tagName === 'script') {
+      // The one data exception: a scene script, checked by the kit's compiler.
+      if (
+        kit &&
+        node.namespaceURI === HTML_NAMESPACE &&
+        node.attrs.some((attr) => attr.name === 'type' && attr.value === 'application/json') &&
+        node.attrs.some((attr) => attr.name === 'id' && attr.value === scenesId(kit.names))
+      ) {
+        kit.scenes.push(textOf(node));
+        continue;
+      }
       if (
         node.namespaceURI !== HTML_NAMESPACE ||
         node.attrs.some((attr) => attr.name === 'type' && !['text/javascript', 'application/javascript'].includes(attr.value))
       )
         simple('script-type', 'Only classic inline JavaScript scripts are supported');
       try {
-        for (const capability of blockedCapabilities(textOf(node), blockedGlobals))
+        for (const capability of blockedCapabilities(textOf(node), blockedGlobals, kit))
           simple(
             `unsupported-js:${BLOCKED_GLOBALS.includes(capability) || capability === 'ImportExpression' ? capability : 'other'}`,
             `Unsupported JavaScript capability: ${capability}`,
@@ -443,6 +475,9 @@ function checkDocument(doc: Tree.Document, policy: Required<Pick<ArtifactPolicy,
       }
     }
   }
+  // Scene blocks were collected in reverse document order (elements()).
+  kit?.scenes.reverse();
+  return kit ? kitPlan(kit, add) : undefined;
 }
 
 /**
@@ -455,9 +490,14 @@ function checkDocument(doc: Tree.Document, policy: Required<Pick<ArtifactPolicy,
  * - nothing loads from outside, no frames, forms, `on*` handlers or `meta
  *   http-equiv`, scripts don't use network, navigation, storage, `eval` or
  *   `Function` (a scope-aware walk of the parsed script), and CSS doesn't
- *   redefine the theme or use `prefers-color-scheme`.
+ *   redefine the theme or use `prefers-color-scheme`;
+ * - with `policy.kit`, a page may use the scene kit: its scene script is
+ *   compiled, its drawings checked, and `kit` says what to inject.
  */
-export function parseArtifact(source: string, policy: ArtifactPolicy = {}): { document?: Tree.Document; diagnostics: Diagnostic[] } {
+export function parseArtifact(
+  source: string,
+  policy: ArtifactPolicy = {},
+): { document?: Tree.Document; diagnostics: Diagnostic[]; kit?: KitPlan } {
   const prefix = policy.prefix ?? 'nl';
   const max = policy.maxDiagnostics ?? 25;
   const maxBytes = policy.maxSourceBytes ?? 256 * 1024;
@@ -480,9 +520,9 @@ export function parseArtifact(source: string, policy: ArtifactPolicy = {}): { do
       return { diagnostics };
     }
     completeDocument(document);
-    checkDocument(document, { ...policy, prefix }, add);
+    const kit = checkDocument(document, { ...policy, prefix }, add);
     if (policy.extraChecks) for (const d of policy.extraChecks(page)) add(d);
-    return diagnostics.length ? { diagnostics } : { document, diagnostics };
+    return diagnostics.length ? { diagnostics } : { document, diagnostics, ...(kit && { kit }) };
   } catch (error) {
     // The depth limit stops the parse itself; a stack overflow anywhere else
     // is reported the same way, never a crash.

@@ -1,0 +1,140 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How SQL runs a query</title>
+</head>
+<body>
+<main id="stage">The order SQL actually runs a query: FROM, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT — one example query, data at each step (illustrative data).</main>
+<script type="application/json" id="ab-scenes">{
+  "version": 1,
+  "title": "How SQL runs a query",
+  "takeaway": "SQL runs FROM first, then WHERE, GROUP BY, HAVING, ORDER BY and LIMIT last. SELECT is written first but evaluated near the end, which is why WHERE cannot see aggregates and HAVING can.",
+  "objects": [
+    {
+      "id": "orders",
+      "type": "table",
+      "title": "orders (illustrative)",
+      "alias": "o",
+      "columns": [
+        { "name": "id", "type": "int" },
+        { "name": "region", "type": "text" },
+        { "name": "amount", "type": "int" },
+        { "name": "status", "type": "text" }
+      ],
+      "rows": [
+        [1, "East", 120, "paid"],
+        [2, "West", 340, "paid"],
+        [3, "East", 260, "paid"],
+        [4, "North", 90, "cancelled"],
+        [5, "West", 410, "paid"],
+        [6, "East", 180, "paid"],
+        [7, "South", 75, "paid"],
+        [8, "West", 220, "cancelled"],
+        [9, "North", 300, "paid"],
+        [10, "East", 150, "paid"]
+      ]
+    },
+    {
+      "id": "sql",
+      "type": "code",
+      "language": "sql",
+      "title": "the query",
+      "code": "SELECT region, SUM(amount) AS total\nFROM orders\nWHERE status = 'paid'\nGROUP BY region\nHAVING SUM(amount) >= 300\nORDER BY total DESC\nLIMIT 2;"
+    },
+    {
+      "id": "filtered",
+      "type": "table",
+      "title": "after WHERE",
+      "derive": { "op": "filter", "source": "orders", "where": { "col": "status", "op": "=", "value": "paid" } }
+    },
+    {
+      "id": "grouped",
+      "type": "table",
+      "title": "after GROUP BY",
+      "derive": {
+        "op": "group",
+        "source": "filtered",
+        "by": ["region"],
+        "aggs": [{ "fn": "sum", "col": "amount", "as": "total" }]
+      }
+    },
+    {
+      "id": "having",
+      "type": "table",
+      "title": "after HAVING",
+      "derive": {
+        "op": "filter",
+        "source": "grouped",
+        "where": { "col": "total", "op": ">=", "value": 300 }
+      }
+    },
+    {
+      "id": "sorted",
+      "type": "table",
+      "title": "after ORDER BY",
+      "derive": { "op": "sort", "source": "having", "by": [{ "col": "total", "dir": "desc" }] }
+    },
+    {
+      "id": "final",
+      "type": "table",
+      "title": "after LIMIT",
+      "derive": { "op": "limit", "source": "sorted", "n": 2 }
+    }
+  ],
+  "scenes": [
+    {
+      "caption": "The query is written SELECT first, but SQL starts at FROM: it loads the orders table, all 10 rows.",
+      "show": ["sql", "orders"],
+      "actions": [
+        { "do": "lines", "target": "sql", "lines": [2] },
+        { "do": "focus", "target": "orders" }
+      ]
+    },
+    {
+      "caption": "WHERE keeps only rows that pass the test, so cancelled orders drop out before any grouping happens.",
+      "show": ["sql", "orders", "filtered"],
+      "actions": [
+        { "do": "lines", "target": "sql", "lines": [3] },
+        { "do": "highlight", "target": "orders", "where": { "col": "status", "op": "=", "value": "cancelled" }, "tone": "drop" },
+        { "do": "build", "target": "filtered" }
+      ]
+    },
+    {
+      "caption": "GROUP BY collapses the remaining rows into one row per region, and SUM adds up each region's amounts.",
+      "show": ["sql", "filtered", "grouped"],
+      "actions": [
+        { "do": "lines", "target": "sql", "lines": [4] },
+        { "do": "build", "target": "grouped" }
+      ]
+    },
+    {
+      "caption": "HAVING filters the groups, not the rows: it can use SUM(amount), which WHERE could not, and keeps only totals of 300 or more.",
+      "show": ["sql", "grouped", "having"],
+      "actions": [
+        { "do": "lines", "target": "sql", "lines": [5] },
+        { "do": "highlight", "target": "grouped", "where": { "col": "total", "op": "<", "value": 300 }, "tone": "drop" },
+        { "do": "build", "target": "having" }
+      ]
+    },
+    {
+      "caption": "ORDER BY sorts the surviving groups by total, largest first. Sorting happens after filtering, so it only ever sees the rows that made it through.",
+      "show": ["sql", "having", "sorted"],
+      "actions": [
+        { "do": "lines", "target": "sql", "lines": [6] },
+        { "do": "build", "target": "sorted" }
+      ]
+    },
+    {
+      "caption": "LIMIT takes the first 2 rows of the sorted result. That is the answer: {rows:final} rows, and SELECT only now names the columns you see.",
+      "show": ["sql", "sorted", "final"],
+      "actions": [
+        { "do": "lines", "target": "sql", "lines": [7] },
+        { "do": "build", "target": "final" },
+        { "do": "focus", "target": "final" }
+      ]
+    }
+  ]
+}</script>
+<script>AB.present(document.getElementById('stage'));</script>
+
+</body></html>

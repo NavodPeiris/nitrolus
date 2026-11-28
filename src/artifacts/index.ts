@@ -32,7 +32,14 @@ export {
   ArtifactInputLimitError,
   ArtifactOutputLimitError,
   ArtifactTimeoutError,
+  ArtifactDeadlineError,
+  artifactCallBudget,
+  DEFAULT_ARTIFACT_CALL_BUDGET,
+  retryDelay,
+  rejectsReasoningOff,
   type ArtifactAttempt,
+  type ArtifactCallBudget,
+  type ArtifactRun,
   type ArtifactKindName,
   type ArtifactModelCall,
   type ArtifactModelResponse,
@@ -59,6 +66,7 @@ export {
 export {
   artifactTools,
   artifactTurn,
+  artifactTurnExhausted,
   plainArtifactName,
   serializeArtifactCall,
   ARTIFACT_FAILURE_MESSAGES,
@@ -74,3 +82,13 @@ export {
 export { artifactRoutes, viewerShellHtml, VIEWER_SHELL_HEADERS } from "./http.js";
 export { extractFenced, fencedBlocks, needsCalculation, unfencedText, wholeFence, type ArtifactFormat, type FencedBlock } from "./format.js";
 export { applyEdits, EDIT_BLOCK_FORMAT, type AppliedEdits } from "./edits.js";
+export {
+  createVisualTurnGuard,
+  DEFAULT_VISUAL_KINDS,
+  DUPLICATE_VISUAL,
+  type SkippedVisual,
+  type VisualClaim,
+  type VisualKind,
+  type VisualTurnGuard,
+} from "./visual-guard.js";
+export * from "./kit/index.js";

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INNER JOIN vs LEFT JOIN</title>
+</head>
+<body>
+<main id="stage">INNER JOIN and LEFT JOIN of the same employees and departments, side by side</main>
+<script type="application/json" id="ab-scenes">
+{
+  "version": 1,
+  "format": "compare",
+  "title": "INNER JOIN vs LEFT JOIN",
+  "takeaway": "Both joins match the same rows; LEFT JOIN also keeps every employee without a matching department, filling the department with NULL.",
+  "objects": [
+    { "id": "emp", "type": "table", "dataset": "employees", "alias": "e", "columns": ["name", "dept_id"] },
+    { "id": "dept", "type": "table", "dataset": "departments", "alias": "d", "columns": ["id", "name"] },
+    { "id": "inner", "type": "table", "title": "INNER JOIN result", "derive": { "op": "join", "left": "emp", "right": "dept", "on": ["dept_id", "id"], "kind": "inner" } },
+    { "id": "left", "type": "table", "title": "LEFT JOIN result", "derive": { "op": "join", "left": "emp", "right": "dept", "on": ["dept_id", "id"], "kind": "left" } },
+    { "id": "q_inner", "type": "code", "language": "sql", "code": "SELECT e.name, d.name\nFROM employees e\nINNER JOIN departments d\n  ON e.dept_id = d.id;" },
+    { "id": "q_left", "type": "code", "language": "sql", "code": "SELECT e.name, d.name\nFROM employees e\nLEFT JOIN departments d\n  ON e.dept_id = d.id;" }
+  ],
+  "compare": {
+    "inputs": ["emp", "dept"],
+    "sides": [
+      { "label": "INNER JOIN", "show": ["q_inner", "inner"], "why": "Keeps only employees whose dept_id finds a department." },
+      { "label": "LEFT JOIN", "show": ["q_left", "left"], "why": "Keeps every employee; no match fills the department with NULL." }
+    ]
+  },
+  "scenes": [
+    { "caption": "{rows:inner} employees have a matching department, so both joins return them.", "show": ["inner"],
+      "actions": [ { "do": "highlight", "target": "inner", "where": { "col": "d.id", "op": "not_null" }, "tone": "both" } ] },
+    { "caption": "{diff:left:inner} employees appear only in the LEFT JOIN: Farid has no department and Hugo's department 40 does not exist.", "show": ["left"],
+      "actions": [ { "do": "note", "target": "left", "column": "d.name", "text": "No match: the department columns are NULL.", "tone": "warn", "say": "Their department columns are NULL." } ],
+      "why": "LEFT JOIN protects the left table only." }
+  ],
+  "ideas": ["Both joins keep the rows that match.", "LEFT JOIN also keeps unmatched left rows, with NULLs."],
+  "pitfall": "A WHERE on a right-table column after a LEFT JOIN drops the NULL rows again."
+}
+</script>
+<script>AB.present(document.getElementById('stage'));</script>
+</body>
+</html>
