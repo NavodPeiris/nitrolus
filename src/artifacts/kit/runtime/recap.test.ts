@@ -8,7 +8,7 @@ const compileScript = (input: unknown) => compileScriptWith(input, ALL_PACKS);
 
 const script = (file: string) => {
   const html = readFileSync(new URL(`../fixtures/${file}`, import.meta.url), 'utf8');
-  const result = compileScript(JSON.parse(/<script type="application\/json" id="ab-scenes">([\s\S]*?)<\/script>/.exec(html)![1]));
+  const result = compileScript(JSON.parse(/<script type="application\/json" id="nl-scenes">([\s\S]*?)<\/script>/.exec(html)![1]));
   if (!('compiled' in result)) throw new Error('did not compile');
   return result.compiled;
 };

@@ -5,7 +5,7 @@
 </head>
 <body>
 <main id="stage">The order SQL actually runs a query: FROM, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT — one example query, data at each step (illustrative data).</main>
-<script type="application/json" id="ab-scenes">{
+<script type="application/json" id="nl-scenes">{
   "version": 1,
   "title": "How SQL runs a query",
   "takeaway": "SQL runs FROM first, then WHERE, GROUP BY, HAVING, ORDER BY and LIMIT last. SELECT is written first but evaluated near the end, which is why WHERE cannot see aggregates and HAVING can.",
@@ -135,6 +135,6 @@
     }
   ]
 }</script>
-<script>AB.present(document.getElementById('stage'));</script>
+<script>Kit.present(document.getElementById('stage'));</script>
 
 </body></html>

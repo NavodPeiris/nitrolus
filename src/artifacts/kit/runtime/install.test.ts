@@ -14,14 +14,14 @@ const globals = window as unknown as Record<string, any>;
 
 describe('the injected kit bundle', () => {
   it('installs under the page’s own global without leaking its bundle name, and the 3D extension attaches to it', () => {
-    run(kitScript(KIT, { global: 'AB', prefix: 'ab', namespace: 'ab-artifact', themeGlobal: 'ABArtifact' }, { data: {} }));
-    expect(globals.AB.version).toBe('kit@1');
-    expect(typeof globals.AB.register).toBe('function');
-    expect(typeof globals.AB.present).toBe('function');
+    run(kitScript(KIT, { global: 'Kit', prefix: 'nl', namespace: 'nitrolus-artifact', themeGlobal: 'Artifact' }, { data: {} }));
+    expect(globals.Kit.version).toBe('kit@1');
+    expect(typeof globals.Kit.register).toBe('function');
+    expect(typeof globals.Kit.present).toBe('function');
     expect(globals[KIT.global]).toBeUndefined();
-    run(kitScript(THREE, { global: 'AB', prefix: 'ab', namespace: 'ab-artifact', themeGlobal: 'ABArtifact' }));
-    expect(globals.AB.three.version).toBe('three@0.186.1');
+    run(kitScript(THREE, { global: 'Kit', prefix: 'nl', namespace: 'nitrolus-artifact', themeGlobal: 'Artifact' }));
+    expect(globals.Kit.three.version).toBe('three@0.186.1');
     expect(globals[THREE.global]).toBeUndefined();
-    expect(() => globals.AB.register('x', 1)).toThrow('AB.register(name, fn)');
+    expect(() => globals.Kit.register('x', 1)).toThrow('Kit.register(name, fn)');
   });
 });

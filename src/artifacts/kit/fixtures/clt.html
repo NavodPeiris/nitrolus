@@ -7,7 +7,7 @@
 </head>
 <body>
 <main id="stage">The Central Limit Theorem, shown with simulated coffee-shop wait times (illustrative data)</main>
-<script type="application/json" id="ab-scenes">
+<script type="application/json" id="nl-scenes">
 {
   "version": 1,
   "title": "Why averages look normal: the Central Limit Theorem",
@@ -46,7 +46,7 @@
 </script>
 <script>
 // Draws one sample of n exponential waits (mean 4 min) as dots on a 0 to 24 minute line, then its average.
-AB.register('oneSample', async function (ctx, args) {
+Kit.register('oneSample', async function (ctx, args) {
   var n = args.n;
   var ns = 'http://www.w3.org/2000/svg';
   var width = 600;
@@ -64,29 +64,29 @@ AB.register('oneSample', async function (ctx, args) {
     svg.appendChild(node);
     return node;
   };
-  shape('line', { x1: 30, x2: width - 30, y1: 110, y2: 110 }, { stroke: 'var(--ab-border)', strokeWidth: '2' });
+  shape('line', { x1: 30, x2: width - 30, y1: 110, y2: 110 }, { stroke: 'var(--nl-border)', strokeWidth: '2' });
   for (var t = 0; t <= 24; t += 4) {
-    var label = shape('text', { x: scale(t), y: 132, 'text-anchor': 'middle' }, { fill: 'var(--ab-muted)', fontSize: '12px' });
+    var label = shape('text', { x: scale(t), y: 132, 'text-anchor': 'middle' }, { fill: 'var(--nl-muted)', fontSize: '12px' });
     label.textContent = t + (t === 24 ? '+ min' : '');
   }
   ctx.stage.replaceChildren(svg);
   var draws = [];
   for (var i = 0; i < n; i++) draws.push(-Math.log(1 - ctx.random()) * 4);
   var arrivals = draws.map(function (minutes, i) {
-    var dot = shape('circle', { cx: scale(minutes), cy: 96 - (i % 4) * 11, r: 5 }, { fill: 'var(--ab-chart-1)', opacity: '0.85' });
+    var dot = shape('circle', { cx: scale(minutes), cy: 96 - (i % 4) * 11, r: 5 }, { fill: 'var(--nl-chart-1)', opacity: '0.85' });
     return ctx.animate(dot, [{ transform: 'translateY(-70px)', opacity: 0 }, { transform: 'none', opacity: 0.85 }], { duration: 420, delay: i * (n > 10 ? 35 : 120), fill: 'backwards' });
   });
   await Promise.all(arrivals);
   var mean = draws.reduce(function (a, b) { return a + b; }, 0) / n;
   var x = scale(mean);
-  var marker = shape('line', { x1: x, x2: x, y1: 30, y2: 112 }, { stroke: 'var(--ab-chart-3)', strokeWidth: '3' });
-  var text = shape('text', { x: x, y: 22, 'text-anchor': 'middle' }, { fill: 'var(--ab-text)', fontSize: '13px', fontWeight: '600' });
+  var marker = shape('line', { x1: x, x2: x, y1: 30, y2: 112 }, { stroke: 'var(--nl-chart-3)', strokeWidth: '3' });
+  var text = shape('text', { x: x, y: 22, 'text-anchor': 'middle' }, { fill: 'var(--nl-text)', fontSize: '13px', fontWeight: '600' });
   text.textContent = 'average of ' + n + ' = ' + mean.toFixed(2) + ' min';
   svg.setAttribute('aria-label', n + ' wait times; their average is ' + mean.toFixed(2) + ' minutes');
   await ctx.animate(marker, [{ opacity: 0 }, { opacity: 1 }], { duration: 400 });
   await ctx.animate(text, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
 });
-AB.present(document.getElementById('stage'));
+Kit.present(document.getElementById('stage'));
 </script>
 </body>
 </html>

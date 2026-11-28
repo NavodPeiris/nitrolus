@@ -12,8 +12,8 @@
  * `kitInstructions` (everything charts, code, tables and distributions need)
  * goes with every generation, `kitDrawingInstructions` (custom drawings and
  * 3D) only when `needsDrawing` says a drawing may be needed. The text is
- * written with the names `AB` (global) and `ab` (prefix) and renamed to the
- * runtime's names.
+ * written with the default names (`Kit`, `nl`) and renamed to the runtime's
+ * names.
  */
 import { DATASETS, datasetReference } from './core/datasets.js';
 import { DEFAULT_KIT_NAMES, scenesId, type KitNames } from './core/names.js';
@@ -46,8 +46,8 @@ navigation, reduced motion, theming and a phone layout, so write none of that yo
 - walkthrough: the request asks to step through code or a process, or a step needs two visuals side by side.`,
   shape: `Page shape (nothing else in <body> except optional extra <style> rules):
 <main id="stage">One sentence describing the explainer</main>
-<script type="application/json" id="ab-scenes">{ ...scene script... }</script>
-<script>AB.present(document.getElementById('stage'));</script>`,
+<script type="application/json" id="nl-scenes">{ ...scene script... }</script>
+<script>Kit.present(document.getElementById('stage'));</script>`,
   script: `Scene script (JSON): { "version": 1, "format"?: "film" | "walkthrough" | "snapshot", "title": "...",
   "takeaway": "one or two sentences, at most 200 characters", "ideas": [2 to 4 key ideas, at most 120 characters each],
   "pitfall"?: "one common mistake, at most 140", "objects": [1 to 12 objects], "scenes": [as the format needs] }`,
@@ -84,14 +84,14 @@ When editor.currentCode is given, show it as the code object.`,
   example: `Example film, cut to 3 scenes (write more; adapt the format, don't copy the topic):
 <!DOCTYPE html><html lang="en"><head><title>Compound interest</title></head><body>
 <main id="stage">How interest on interest makes savings grow faster each year (illustrative numbers)</main>
-<script type="application/json" id="ab-scenes">{"version":1,"format":"film","title":"Compound interest","takeaway":"Each year's interest is paid on the whole balance, earlier interest included, so the yearly gain keeps growing.",
+<script type="application/json" id="nl-scenes">{"version":1,"format":"film","title":"Compound interest","takeaway":"Each year's interest is paid on the whole balance, earlier interest included, so the yearly gain keeps growing.",
 "objects":[{"id":"growth","type":"chart","kind":"line","title":"Balance at 10% a year","x":"year","y":"balance","columns":["year:int","balance:number"],"rows":[[0,1000],[1,1100],[2,1210],[3,1331],[4,1464.1]]},
 {"id":"loop","type":"code","language":"javascript","code":"let balance = 1000;\\nfor (let year = 1; year <= 4; year++)\\n  balance = balance * 1.1;"}],
 "scenes":[{"title":"Start with 1000","caption":"You save 1000 at 10% interest a year.","show":["growth"],"actions":[{"do":"highlight","target":"growth","rows":[0],"tone":"accent","say":"Year 0: the 1000 you put in."}]},
 {"title":"Interest on interest","caption":"Each year multiplies the whole balance by 1.1.","show":["growth","loop"],"actions":[{"do":"lines","target":"loop","lines":[3],"say":"The new balance is the old one times 1.1."},{"do":"highlight","target":"growth","rows":[1,2],"tone":"left","say":"Year 2 earns 10% on 1100, not on 1000."}],"why":"Simple interest would add the same 100 every year."},
 {"title":"The curve bends up","caption":"The yearly gain grows from 100 to 133.1.","show":["growth"],"actions":[{"do":"note","target":"growth","max":"balance","text":"464.1 of interest after 4 years, not 400.","tone":"warn"}]}],
 "ideas":["Interest is paid on the whole balance.","The gain grows every year."],"pitfall":"Adding the same interest each year is simple interest, not compound."}</script>
-<script>AB.present(document.getElementById('stage'));</script></body></html>`,
+<script>Kit.present(document.getElementById('stage'));</script></body></html>`,
 };
 
 /** The data pack's sections: tables computed with a PostgreSQL subset, built-in datasets, distributions and the compare format. */
@@ -210,7 +210,7 @@ the results are computed on a sample of it, not the exercise's full answer. When
   example: `Example film, cut to 3 scenes (write more; adapt the format, don't copy the topic):
 <!DOCTYPE html><html lang="en"><head><title>Top scorer per team</title></head><body>
 <main id="stage">How ROW_NUMBER with PARTITION BY finds each team's top scorer (illustrative data)</main>
-<script type="application/json" id="ab-scenes">{"version":1,"format":"film","title":"Top scorer per team","takeaway":"PARTITION BY restarts the numbering for each team, so keeping row 1 keeps one top scorer per team.",
+<script type="application/json" id="nl-scenes">{"version":1,"format":"film","title":"Top scorer per team","takeaway":"PARTITION BY restarts the numbering for each team, so keeping row 1 keeps one top scorer per team.",
 "objects":[{"id":"scores","type":"table","alias":"s","columns":["player:text","team:text","points:int"],"rows":[["Ana","Red",90],["Ben","Blue",85],["Cy","Red",70],["Dee","Blue",95]]},
 {"id":"sql","type":"code","language":"sql","code":"SELECT player, team, ROW_NUMBER() OVER (\\n  PARTITION BY team ORDER BY points DESC) AS rn\\nFROM scores;"},
 {"id":"keep","type":"code","language":"sql","code":"... WHERE rn = 1;"},
@@ -220,7 +220,7 @@ the results are computed on a sample of it, not the exercise's full answer. When
 {"title":"Number within each team","caption":"PARTITION BY team restarts the count at 1.","show":["numbered","sql"],"actions":[{"do":"lines","target":"sql","lines":[2]},{"do":"build","target":"numbered","say":"Each team counts 1, 2 from its highest scorer down."}],"why":"Without PARTITION BY, one count: one top scorer overall."},
 {"title":"Keep row 1","caption":"One top scorer per team.","show":["top","keep"],"actions":[{"do":"build","target":"top","say":"rn = 1 keeps {rows:top} rows: {row:top:player:1} and {row:top:player:2}."}],"answer":{"text":"{rows:top}","label":"top scorers"}}],
 "ideas":["ROW_NUMBER numbers rows in the ORDER BY order.","PARTITION BY restarts it per group."],"pitfall":"ROW_NUMBER splits ties; RANK keeps them."}</script>
-<script>AB.present(document.getElementById('stage'));</script></body></html>`,
+<script>Kit.present(document.getElementById('stage'));</script></body></html>`,
 };
 
 const ORDER: Section[] = ['intro', 'formats', 'shape', 'script', 'objects', 'scenes', 'actions', 'narrate', 'placeholders', 'tones', 'vary', 'details', 'rules', 'example'];
@@ -248,15 +248,15 @@ export function kitInstructions(names: KitNames = DEFAULT_KIT_NAMES, options: { 
 
 const DRAWING_RULES = `Scene kit drawing rules (only for what tables, charts, code and distributions can't show):
 Objects: { "id", "type": "custom", "title"?, "height"?: 160 to 640 } (a drawing area) and { "id", "type": "three", "title"?, "height"? } (a 3D view;
-put <meta name="ab-kit" content="three"> in <head>). Draw them with the action { "do": "call", "target": custom or three object, "fn": "registeredName", "args"?: {...} }.
-Register before AB.present: AB.register('name', async function (ctx, args) {...}) with a literal name. Draw into ctx.stage with
+put <meta name="nl-kit" content="three"> in <head>). Draw them with the action { "do": "call", "target": custom or three object, "fn": "registeredName", "args"?: {...} }.
+Register before Kit.present: Kit.register('name', async function (ctx, args) {...}) with a literal name. Draw into ctx.stage with
 createElement or createElementNS (SVG), never innerHTML. Use only ctx.random() (seeded), ctx.wait(ms), ctx.animate(element, keyframes,
 options), ctx.tween(ms, function (t) {...}) and ctx.state (an object that survives between calls in one playback) instead of Math.random,
-timers, Date or outer variables, so replays and step jumps stay exact. Colors come from CSS variables, e.g. node.style.fill = 'var(--ab-chart-1)'.
+timers, Date or outer variables, so replays and step jumps stay exact. Colors come from CSS variables, e.g. node.style.fill = 'var(--nl-chart-1)'.
 For a "three" object, ctx.three offers (every position is an array [x, y, z]) points([[x, y, z], ...], { color, colors, size }) returning { setColors(colors),
 moveTo(positions, ms) }, segments(pairs, { color }) returning { remove() }, axes({ x: "label", y: "label", z: "label" }, size), view([x, y, z], distance)
-and describe(text); colors are CSS variable names such as '--ab-chart-2'. Register a 2D fallback:
-AB.register('name', fn3d, { fallback: async function (ctx, args) {...} }).
+and describe(text); colors are CSS variable names such as '--nl-chart-2'. Register a 2D fallback:
+Kit.register('name', fn3d, { fallback: async function (ctx, args) {...} }).
 A "three" object is drawn only with ctx.three: the view rotates, pauses and can be dragged on its own, so never project 3D
 yourself or animate a rotation. Each drawing finishes its motion within 4 s (every ctx.wait, ctx.tween, ctx.animate and
 moveTo stated at most 4000 ms; no endless animations); the player stops a drawing at 5 s. Put longer motion in the next scene.
@@ -267,25 +267,25 @@ SQL, pandas and statistics explainers are 2D.`;
 
 /** The kit contract's theme rule, for an explainer page (the kit draws every object). */
 const THEME_RULE = `Theme: light and dark are switched by the viewer without regenerating. Extra CSS uses only the provided variables
-(--ab-bg, --ab-surface, --ab-text, --ab-muted, --ab-border, --ab-accent, --ab-positive, --ab-negative, --ab-warning,
---ab-chart-1 to --ab-chart-6); never hard-code colors, define --ab-* variables or use prefers-color-scheme.`;
+(--nl-bg, --nl-surface, --nl-text, --nl-muted, --nl-border, --nl-accent, --nl-positive, --nl-negative, --nl-warning,
+--nl-chart-1 to --nl-chart-6); never hard-code colors, define --nl-* variables or use prefers-color-scheme.`;
 
 const DESIGN_SKILL = `Design: build the explainer around the one idea the learner should understand by the end.
 Data: use data from the lesson, page or request, never placeholder text. Never invent statistics or present made-up numbers as real:
 when no data is given, use a small example (or a built-in dataset) and label it as illustrative.
 Words: write for a student, in plain language, two or three sentences per idea at most. No emoji, no filler phrases ("Let's dive in!"),
 no marketing tone.
-Colour: only the theme tokens; in extra CSS, one accent (--ab-accent) and the chart series --ab-chart-1 to --ab-chart-6 in order.
+Colour: only the theme tokens; in extra CSS, one accent (--nl-accent) and the chart series --nl-chart-1 to --nl-chart-6 in order.
 If the request needs a page the kit can't express, write a custom page instead: controls that respond instantly, short motion only in
 response to an action, everything working at 360px wide and in both themes.`;
 
-/** The text with the runtime's names in place of `AB`, `ab-scenes`, `ab-kit` and `--ab-*`. */
+/** The text with the runtime's names in place of the defaults `Kit.`, `nl-scenes`, `nl-kit` and `--nl-*`. */
 function named(text: string, names: KitNames) {
   return text
-    .replace(/\bAB\./g, `${names.global}.`)
-    .replace(/\bab-scenes\b/g, scenesId(names))
-    .replace(/\bab-kit\b/g, `${names.prefix}-kit`)
-    .replace(/--ab-/g, `--${names.prefix}-`);
+    .replace(/\bKit\./g, `${names.global}.`)
+    .replace(/\bnl-scenes\b/g, scenesId(names))
+    .replace(/\bnl-kit\b/g, `${names.prefix}-kit`)
+    .replace(/--nl-/g, `--${names.prefix}-`);
 }
 
 /** Custom drawing and 3D rules; send them when `needsDrawing` says so. */

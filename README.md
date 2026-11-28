@@ -506,7 +506,7 @@ artifactRuntime({ kit: { packs: [dataPack({ datasets: mine })], global: 'Kit', t
   - Pages without the kit are prepared byte for byte as before.
 - **Prompt:** generation adds `kitInstructions(names, { packs })` for new pages and explainer revisions. Drawing rules are added only when the request or a draft draws (`needsDrawing`, `drawsCustom`). A test keeps the prompt in step with the compiler.
 - **Viewer timeline:** the page reports playback (`<namespace>:playback`, numbers only). `ArtifactViewer` shows the steps as a segmented timeline in its header, and the page then hides its own progress. Older viewers keep the in-page progress.
-- **Names:** `KitNames` (`global`, `prefix`, `namespace`, `themeGlobal`) follow the runtime, so an app can keep its own (`--ab-*`, `AB.register`, …).
+- **Names:** `KitNames` (`global`, `prefix`, `namespace`, `themeGlobal`) follow the runtime, with the Nitrolus defaults `Kit`, `nl` (`--nl-*`, `#nl-scenes`), so an app that sets its own keeps them in its pages.
 - **Building:** after changing `src/artifacts/kit/{core,runtime,three}`, run `pnpm build:kit` and commit the generated JSON. A test fails while it is stale.
 
 #### OpenUI pages (`nitrolus/openui`, `nitrolus/openui/react`, `nitrolus/openui/build`)

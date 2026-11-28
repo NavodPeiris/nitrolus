@@ -154,8 +154,7 @@ export interface MemoryNoteUpdateOptions {
   max?: number;
   today?: () => string;
   createId?: () => string;
-  /** Keep the first note for a text (AB-style) or replace it (the default
-   * behavior of generic Nitrolus memory). */
+  /** Keep the first note for a text, or replace it (the default). */
   duplicate?: 'keep-first' | 'replace';
 }
 

@@ -2,17 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { artifactRuntime, prepareArtifact } from '../runtime.js';
 import { DATASETS } from './core/datasets.js';
-import type { KitNames } from './core/names.js';
+import { DEFAULT_KIT_NAMES, type KitNames } from './core/names.js';
 import { activeKit, ALL_PACKS, dataPack } from './core/packs.js';
 import { compileScript as compileScriptWith, type TableObject } from './core/scene.js';
 import { drawsCustom, isExplainer, kitDesignSkill, kitDrawingInstructions, kitInstructions, needsDrawing } from './prompt.js';
 
 const compileScript = (input: unknown) => compileScriptWith(input, ALL_PACKS);
-/** The names the text is written with, so these tests read it as written. */
-const AB: KitNames = { global: 'AB', prefix: 'ab', namespace: 'ab-artifact', themeGlobal: 'ABArtifact' };
-const CORE = kitInstructions(AB);
-const DATA = kitInstructions(AB, { packs: [dataPack()] });
-const DRAWING = kitDrawingInstructions(AB);
+/** The names the text is written with (the defaults), so these tests read it as written. */
+const NAMES: KitNames = DEFAULT_KIT_NAMES;
+/** An app with its own names, to check the renaming. */
+const APP: KitNames = { global: 'App', prefix: 'app', namespace: 'app-artifact', themeGlobal: 'AppTheme' };
+const CORE = kitInstructions(NAMES);
+const DATA = kitInstructions(NAMES, { packs: [dataPack()] });
+const DRAWING = kitDrawingInstructions(NAMES);
 
 const scene = readFileSync(new URL('./core/scene.ts', import.meta.url), 'utf8');
 /** The string literals of one oneOf(...) list in the compiler, by a value it contains. */
@@ -23,7 +25,7 @@ const vocabulary = (member: string) => {
 };
 const exampleOf = (text: string) => text.slice(text.indexOf('<!DOCTYPE html>'));
 const prepareWith = (html: string, packs: ReturnType<typeof dataPack>[]) =>
-  prepareArtifact(html, artifactRuntime({ prefix: 'ab', namespace: 'ab-artifact', globalName: 'ABArtifact', kit: { global: 'AB', packs } }));
+  prepareArtifact(html, artifactRuntime({ kit: { packs } }));
 
 describe('core instructions', () => {
   const core = activeKit({});
@@ -57,19 +59,20 @@ describe('core instructions', () => {
   });
 
   it('give every scene of the worked example a title', () => {
-    const script = JSON.parse(/<script type="application\/json" id="ab-scenes">([\s\S]*?)<\/script>/.exec(exampleOf(CORE))![1]) as { scenes: { title?: string }[] };
+    const script = JSON.parse(/<script type="application\/json" id="nl-scenes">([\s\S]*?)<\/script>/.exec(exampleOf(CORE))![1]) as { scenes: { title?: string }[] };
     expect(script.scenes.every((s) => typeof s.title === 'string' && s.title.length > 0)).toBe(true);
   });
 
   it('use the runtime’s names', () => {
-    const text = kitInstructions({ global: 'Kit', prefix: 'nl', namespace: 'nitrolus-artifact', themeGlobal: 'Artifact' });
-    expect(text).toContain('<script type="application/json" id="nl-scenes">');
-    expect(text).toContain("Kit.present(document.getElementById('stage'))");
-    expect(text).not.toMatch(/\bAB\.|ab-scenes|--ab-/);
+    const text = kitInstructions(APP) + kitDrawingInstructions(APP) + kitDesignSkill(APP);
+    expect(text).toContain('<script type="application/json" id="app-scenes">');
+    expect(text).toContain("App.present(document.getElementById('stage'))");
+    expect(text).toContain('--app-chart-1');
+    expect(text).not.toMatch(/\bKit\.|nl-scenes|nl-kit|--nl-/);
   });
 
   it('say when 3D is off', () => {
-    expect(kitInstructions(AB, { three: false })).toMatch(/3D is not available/);
+    expect(kitInstructions(NAMES, { three: false })).toMatch(/3D is not available/);
   });
 });
 
@@ -103,7 +106,7 @@ describe('data pack instructions', () => {
   });
 
   it("list the app's own datasets instead when it passes them", () => {
-    const text = kitInstructions(AB, { packs: [dataPack({ datasets: { tickets: { columns: ['id:int', 'status:text'], rows: [[1, 'open']], note: 'one open ticket' } } })] });
+    const text = kitInstructions(NAMES, { packs: [dataPack({ datasets: { tickets: { columns: ['id:int', 'status:text'], rows: [[1, 'open']], note: 'one open ticket' } } })] });
     expect(text).toContain('tickets(id int, status text): one open ticket');
     expect(text).not.toContain('employees(');
   });
@@ -255,7 +258,7 @@ describe('drawing rules', () => {
     ['How does an Excel IF formula work?', false],
     ['Explain the central limit theorem', false],
   ])('"%s" → %s (with the data pack)', (request, expected) => {
-    expect(needsDrawing(request, undefined, AB, { packs: [dataPack()] })).toBe(expected);
+    expect(needsDrawing(request, undefined, NAMES, { packs: [dataPack()] })).toBe(expected);
     // Without a packs option, the routing is the data pack's.
     expect(needsDrawing(request)).toBe(expected);
   });
@@ -266,15 +269,15 @@ describe('drawing rules', () => {
     ['Show how 1000 grows at 5% a year as a chart', false],
     ['Walk through this JavaScript loop', false],
   ])('"%s" → %s (core only)', (request, expected) => {
-    expect(needsDrawing(request, undefined, AB, { packs: [] })).toBe(expected);
+    expect(needsDrawing(request, undefined, NAMES, { packs: [] })).toBe(expected);
   });
 
   it('are sent for a revision of a page that already draws, under any name', () => {
-    expect(needsDrawing('make it slower', '<script>AB.register("x", async function (ctx) {});</script>', AB)).toBe(true);
-    expect(needsDrawing('make it slower', '<script type="application/json" id="ab-scenes">{"objects":[{"type":"three"}]}</script>', AB)).toBe(true);
+    expect(needsDrawing('make it slower', '<script>Kit.register("x", async function (ctx) {});</script>', NAMES)).toBe(true);
+    expect(needsDrawing('make it slower', '<script type="application/json" id="nl-scenes">{"objects":[{"type":"three"}]}</script>', NAMES)).toBe(true);
     expect(drawsCustom('<script>Kit.register("x", f)</script>')).toBe(true);
     expect(drawsCustom('<script>MyKit.register("x", f)</script>')).toBe(false);
-    expect(drawsCustom('<script>$k.register("x", f)</script>', { ...AB, global: '$k' })).toBe(true);
+    expect(drawsCustom('<script>$k.register("x", f)</script>', { ...NAMES, global: '$k' })).toBe(true);
   });
 
   it('keep 3D for requests that need it and state the limits the validator and player enforce', () => {
@@ -287,13 +290,13 @@ describe('drawing rules', () => {
 
 describe('design skill and page checks', () => {
   it('mention built-in datasets only with the data pack, and carry the theme rule', () => {
-    expect(kitDesignSkill(AB, { packs: [dataPack()] })).toContain('(or a built-in dataset)');
-    expect(kitDesignSkill(AB)).not.toContain('built-in dataset');
-    expect(kitDesignSkill(AB)).toContain('never hard-code colors, define --ab-* variables');
+    expect(kitDesignSkill(NAMES, { packs: [dataPack()] })).toContain('(or a built-in dataset)');
+    expect(kitDesignSkill(NAMES)).not.toContain('built-in dataset');
+    expect(kitDesignSkill(NAMES)).toContain('never hard-code colors, define --nl-* variables');
   });
 
   it('tell an explainer by its scene script', () => {
-    expect(isExplainer('<script type="application/json" id="ab-scenes">{}</script>', AB)).toBe(true);
-    expect(isExplainer('<script type="application/json" id="ab-scenes">{}</script>')).toBe(false);
+    expect(isExplainer('<script type="application/json" id="nl-scenes">{}</script>')).toBe(true);
+    expect(isExplainer('<script type="application/json" id="nl-scenes">{}</script>', APP)).toBe(false);
   });
 });

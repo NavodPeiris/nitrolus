@@ -48,7 +48,7 @@ describe('memory', () => {
     )).toEqual({ preferences: { format: 'video' } });
   });
 
-  it('applies AB-style note clearing, deduplication, dates, and caps', () => {
+  it('applies keep-first note clearing, deduplication, dates, and caps', () => {
     const notes = updateMemoryNotes(
       [
         { id: 'old', kind: 'struggle', text: 'Window functions', createdAt: '2026-11-01' },

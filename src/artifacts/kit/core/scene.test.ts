@@ -11,7 +11,7 @@ const compileStoredScript = (input: string) => compileStoredScriptWith(input, AL
 
 const fixtures = new URL('../fixtures/', import.meta.url);
 const sceneScript = (file: string) =>
-  JSON.parse(/<script type="application\/json" id="ab-scenes">([\s\S]*?)<\/script>/.exec(readFileSync(new URL(file, fixtures), 'utf8'))![1]);
+  JSON.parse(/<script type="application\/json" id="nl-scenes">([\s\S]*?)<\/script>/.exec(readFileSync(new URL(file, fixtures), 'utf8'))![1]);
 const demos = readdirSync(fixtures).filter((file) => file.endsWith('.html'));
 
 const base = () => ({

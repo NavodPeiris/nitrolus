@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="ab-kit" content="three">
+<meta name="nl-kit" content="three">
 <title>k-means clustering in 3D</title>
 </head>
 <body>
 <main id="stage">k-means clustering in 3D, step by step (illustrative data)</main>
-<script type="application/json" id="ab-scenes">
+<script type="application/json" id="nl-scenes">
 {
   "version": 1,
   "title": "k-means clustering, step by step",
@@ -45,7 +45,7 @@
 }
 </script>
 <script>
-var COLORS = ['--ab-chart-1', '--ab-chart-2', '--ab-chart-4'];
+var COLORS = ['--nl-chart-1', '--nl-chart-2', '--nl-chart-4'];
 
 // The data and both k-means steps, shared by the 3D view and its 2D fallback.
 function setup(ctx) {
@@ -97,13 +97,13 @@ function step(ctx, name) {
   return s;
 }
 
-AB.register('kmeans', async function (ctx, args) {
+Kit.register('kmeans', async function (ctx, args) {
   var t = ctx.three;
   var s = setup(ctx);
   if (args.step === 'data') {
     t.axes({ x: 'visits', y: 'spend', z: 'tenure' }, 7);
     t.view([0, 1, 0], 24);
-    s.dots = t.points(s.points, { color: '--ab-muted', size: 0.2 });
+    s.dots = t.points(s.points, { color: '--nl-muted', size: 0.2 });
     t.describe('120 customers as points in three dimensions');
     return ctx.wait(400);
   }
@@ -116,7 +116,7 @@ AB.register('kmeans', async function (ctx, args) {
     step(ctx, 'assign');
     s.dots.setColors(s.labels.map(function (k) { return COLORS[k]; }));
     if (s.lines) s.lines.remove();
-    s.lines = t.segments(s.points.map(function (p, i) { return [p, s.centroids[s.labels[i]]]; }), { color: '--ab-border' });
+    s.lines = t.segments(s.points.map(function (p, i) { return [p, s.centroids[s.labels[i]]]; }), { color: '--nl-border' });
     return ctx.wait(500);
   }
   if (args.step === 'update') {
@@ -148,7 +148,7 @@ AB.register('kmeans', async function (ctx, args) {
       dot.setAttribute('cx', p[0]);
       dot.setAttribute('cy', -p[1]);
       dot.setAttribute('r', 0.22);
-      dot.style.fill = s.labels[i] < 0 ? 'var(--ab-muted)' : 'var(' + COLORS[s.labels[i]] + ')';
+      dot.style.fill = s.labels[i] < 0 ? 'var(--nl-muted)' : 'var(' + COLORS[s.labels[i]] + ')';
       svg.appendChild(dot);
     });
     (s.centroids || []).forEach(function (c, k) {
@@ -157,7 +157,7 @@ AB.register('kmeans', async function (ctx, args) {
       centre.setAttribute('cy', -c[1]);
       centre.setAttribute('r', 0.55);
       centre.style.fill = 'var(' + COLORS[k] + ')';
-      centre.style.stroke = 'var(--ab-text)';
+      centre.style.stroke = 'var(--nl-text)';
       centre.style.strokeWidth = '0.08';
       svg.appendChild(centre);
     });
@@ -165,7 +165,7 @@ AB.register('kmeans', async function (ctx, args) {
     return ctx.wait(500);
   }
 });
-AB.present(document.getElementById('stage'));
+Kit.present(document.getElementById('stage'));
 </script>
 </body>
 </html>

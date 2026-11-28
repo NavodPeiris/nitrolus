@@ -1,12 +1,12 @@
 <!DOCTYPE html><html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="ab-kit" content="three">
+<meta name="nl-kit" content="three">
 <title>k-means clustering in 3D, step by step</title>
 </head>
 <body>
 <main id="stage">How k-means assigns points to the nearest centre, then moves each centre to the middle of its cluster, repeating until nothing changes.</main>
-<script type="application/json" id="ab-scenes">{
+<script type="application/json" id="nl-scenes">{
   "version": 1,
   "title": "k-means clustering in 3D",
   "takeaway": "k-means alternates two steps: assign each point to its nearest centre, then move each centre to the mean of its points. Repeat until the assignments stop changing.",
@@ -52,7 +52,7 @@
     [1.1,5.3,1.2],[0.7,5.7,0.8],[1.5,4.9,1.4],[1.0,5.1,1.8]
   ];
   var START = [[3.5,3.5,3.5],[2.0,0.5,0.5],[0.5,2.0,2.5]];
-  var COLORS = ['--ab-chart-1','--ab-chart-2','--ab-chart-3'];
+  var COLORS = ['--nl-chart-1','--nl-chart-2','--nl-chart-3'];
 
   function dist2(a,b){var dx=a[0]-b[0],dy=a[1]-b[1],dz=a[2]-b[2];return dx*dx+dy*dy+dz*dz;}
   function nearest(p,cs){var best=0,bd=Infinity;for(var i=0;i<cs.length;i++){var d=dist2(p,cs[i]);if(d<bd){bd=d;best=i;}}return best;}
@@ -70,39 +70,39 @@
 
   function colorFor(i){ return COLORS[i % COLORS.length]; }
 
-  AB.register('drawPoints', async function (ctx) {
+  Kit.register('drawPoints', async function (ctx) {
     var st = ctx.state;
     if (!st.kmeans) st.kmeans = makeState();
     ctx.three.view({ x: 3, y: 3, z: 3 }, 14);
     ctx.three.axes({ x: 'x', y: 'y', z: 'z' }, 6);
-    st.ptsHandle = ctx.three.points(POINTS, { color: '--ab-muted', size: 0.16 });
+    st.ptsHandle = ctx.three.points(POINTS, { color: '--nl-muted', size: 0.16 });
     ctx.three.describe('12 points in 3D forming three loose groups.');
   });
 
-  AB.register('drawCentres', async function (ctx) {
+  Kit.register('drawCentres', async function (ctx) {
     var st = ctx.state;
     if (!st.kmeans) st.kmeans = makeState();
-    if (!st.ptsHandle) st.ptsHandle = ctx.three.points(POINTS, { color: '--ab-muted', size: 0.16 });
-    st.centreHandle = ctx.three.points(st.kmeans.centres, { color: '--ab-accent', size: 0.34 });
+    if (!st.ptsHandle) st.ptsHandle = ctx.three.points(POINTS, { color: '--nl-muted', size: 0.16 });
+    st.centreHandle = ctx.three.points(st.kmeans.centres, { color: '--nl-accent', size: 0.34 });
     ctx.three.describe('Three starting centres placed at arbitrary positions.');
   });
 
-  AB.register('assign', async function (ctx) {
+  Kit.register('assign', async function (ctx) {
     var st = ctx.state;
     if (!st.kmeans) st.kmeans = makeState();
-    if (!st.ptsHandle) st.ptsHandle = ctx.three.points(POINTS, { color: '--ab-muted', size: 0.16 });
-    if (!st.centreHandle) st.centreHandle = ctx.three.points(st.kmeans.centres, { color: '--ab-accent', size: 0.34 });
+    if (!st.ptsHandle) st.ptsHandle = ctx.three.points(POINTS, { color: '--nl-muted', size: 0.16 });
+    if (!st.centreHandle) st.centreHandle = ctx.three.points(st.kmeans.centres, { color: '--nl-accent', size: 0.34 });
     st.kmeans.assign = assignAll(st.kmeans.centres);
     st.kmeans.phase = 'assign';
     st.ptsHandle.setColors(st.kmeans.assign.map(colorFor));
     ctx.three.describe('Points coloured by the centre they are nearest to.');
   });
 
-  AB.register('update', async function (ctx) {
+  Kit.register('update', async function (ctx) {
     var st = ctx.state;
     if (!st.kmeans) st.kmeans = makeState();
-    if (!st.ptsHandle) st.ptsHandle = ctx.three.points(POINTS, { color: '--ab-muted', size: 0.16 });
-    if (!st.centreHandle) st.centreHandle = ctx.three.points(st.kmeans.centres, { color: '--ab-accent', size: 0.34 });
+    if (!st.ptsHandle) st.ptsHandle = ctx.three.points(POINTS, { color: '--nl-muted', size: 0.16 });
+    if (!st.centreHandle) st.centreHandle = ctx.three.points(st.kmeans.centres, { color: '--nl-accent', size: 0.34 });
     var next = updateCentres(st.kmeans.centres, st.kmeans.assign);
     st.kmeans.centres = next;
     st.kmeans.phase = 'update';
@@ -111,11 +111,11 @@
     ctx.three.describe('Each centre moved to the mean of its assigned points.');
   });
 
-  AB.register('converge', async function (ctx) {
+  Kit.register('converge', async function (ctx) {
     var st = ctx.state;
     if (!st.kmeans) st.kmeans = makeState();
-    if (!st.ptsHandle) st.ptsHandle = ctx.three.points(POINTS, { color: '--ab-muted', size: 0.16 });
-    if (!st.centreHandle) st.centreHandle = ctx.three.points(st.kmeans.centres, { color: '--ab-accent', size: 0.34 });
+    if (!st.ptsHandle) st.ptsHandle = ctx.three.points(POINTS, { color: '--nl-muted', size: 0.16 });
+    if (!st.centreHandle) st.centreHandle = ctx.three.points(st.kmeans.centres, { color: '--nl-accent', size: 0.34 });
     var asg = assignAll(st.kmeans.centres);
     st.kmeans.assign = asg;
     st.ptsHandle.setColors(asg.map(colorFor));
@@ -142,13 +142,13 @@
       var r = document.createElementNS('http://www.w3.org/2000/svg','rect');
       r.setAttribute('x',xy[0]-6); r.setAttribute('y',xy[1]-6);
       r.setAttribute('width',12); r.setAttribute('height',12);
-      r.style.fill = 'var(--ab-accent)';
+      r.style.fill = 'var(--nl-accent)';
       svg.appendChild(r);
     });
     ctx.stage.appendChild(svg);
   }});
 
-  AB.present(document.getElementById('stage'));
+  Kit.present(document.getElementById('stage'));
 })();
 </script>
 
