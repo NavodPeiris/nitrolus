@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { walkthroughResultSchema, type Walkthrough, type WalkthroughView } from '../../shared/schemas';
+import { walkthroughResultSchema, type Walkthrough, type WalkthroughView } from '@shared/schemas';
 import { Icon } from './icons';
 import { SpotlightFrame } from './spotlight';
 

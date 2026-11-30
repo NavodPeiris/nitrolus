@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { IconName } from '../../shared/catalog';
+import type { IconName } from '@shared/catalog';
 
 /** The chat's icons: 24px line drawings in the current colour. */
 const PATHS: Record<IconName, ReactNode> = {

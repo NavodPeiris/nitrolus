@@ -1,36 +1,27 @@
 {
-  "name": "mastra-example-tutor",
+  "name": "mastra-example-tutor-server",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n mastra,vite -c magenta,cyan \"mastra dev\" \"vite\"",
-    "dev:server": "mastra dev",
-    "dev:client": "vite",
-    "build": "mastra build && vite build",
-    "typecheck": "tsc --noEmit"
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc",
+    "studio": "mastra dev"
   },
   "dependencies": {
-    "@ai-sdk/react": "4.0.177",
     "@electric-sql/pglite": "0.5.16",
     "@mastra/ai-sdk": "1.12.0",
     "@mastra/core": "1.83.0",
     "@mastra/memory": "1.41.1",
-    "@tanstack/highlight": "1.2.12",
-    "@tanstack/markdown": "1.2.0",
     "ai": "7.0.173",
-    "lucide-react": "1.73.0",
-    "react": "19.2.6",
-    "react-dom": "19.2.6",
+    "express": "^5.3.0",
     "zod": "4.6.5"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "26.6.5",
-    "@types/react": "19.2.14",
-    "@types/react-dom": "19.2.3",
-    "@vitejs/plugin-react": "6.3.0",
-    "concurrently": "10.0.7",
     "mastra": "1.39.0",
-    "typescript": "6.0.3",
-    "vite": "8.3.5"
+    "tsx": "^4.23.15",
+    "typescript": "6.0.3"
   }
 }

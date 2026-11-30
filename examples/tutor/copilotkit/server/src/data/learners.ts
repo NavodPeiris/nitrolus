@@ -1,4 +1,4 @@
-import type { LessonId } from './data';
+import type { LessonId } from './lessons';
 
 /** What the tutor keeps about a learner. In memory: a real app stores it. */
 export interface Learner {

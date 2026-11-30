@@ -21,9 +21,9 @@ import {
   walkthroughResultSchema,
   walkthroughSchema,
 } from '../shared/schemas';
-import { LESSON_IDS, LESSONS, READING, runQuery, TABLE_NAMES, TABLES, TOPICS, type QueryResult } from './data';
+import { LESSON_IDS, LESSONS, READING, runQuery, TABLE_NAMES, TABLES, TOPICS, type QueryResult } from '../data/lessons';
 import { userOf } from './context';
-import { learner } from './learners';
+import { learner } from '../data/learners';
 import { createArtifact, reviseArtifact } from './pages';
 
 

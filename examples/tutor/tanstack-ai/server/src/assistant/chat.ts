@@ -11,12 +11,12 @@ import { memoryPersistence, reconstructChat, withPersistence } from '@tanstack/a
 import * as z from 'zod';
 import type { Suggestion } from '../shared/catalog';
 import { walkthroughViewSchema, type WalkthroughView } from '../shared/schemas';
-import { LESSON_IDS, LESSONS, TABLE_NAMES, type LessonId } from './data';
-import { learnerSummary } from './learners';
-import { chatAdapter } from './model';
+import { LESSON_IDS, LESSONS, TABLE_NAMES, type LessonId } from '../data/lessons';
+import { learnerSummary } from '../data/learners';
+import { fileAt, serveFile, upload } from '../data/uploads';
+import { chatAdapter } from '../llm/model';
 import { pagesApi } from './pages';
 import { TOOL_NAMES, tools, type TutorContext } from './tools';
-import { fileAt, FILE_PREFIX, serveFile, upload } from './uploads';
 
 /** A real app reads its session here. */
 const USER = 'demo-user';
@@ -136,18 +136,18 @@ async function* withSuggestions(stream: AsyncIterable<StreamChunk>): AsyncIterab
   yield held;
 }
 
-/** Every `/api/chat` route: the turn (`POST`), the stored thread (`GET`),
- * uploads and files. */
-export async function handleChat(request: Request): Promise<Response> {
-  const { pathname } = new URL(request.url);
-  if (pathname === '/api/chat/upload' && request.method === 'POST') return upload(request, USER);
-  if (pathname.startsWith(FILE_PREFIX) && request.method === 'GET') return serveFile(request, USER);
-  if (request.method === 'GET') {
-    // One user here; a real app checks the thread is theirs.
-    return reconstructChat(persistence, request, { authorize: (threadId) => threadId.startsWith('lesson:') });
-  }
-  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+/** The `/api/chat` handlers, each a Fetch handler (routes/chat.ts mounts
+ * them): the turn, the stored thread, uploads and files. */
+export const chatApi = {
+  turn,
+  // One user here; a real app checks the thread is theirs.
+  thread: (request: Request) => reconstructChat(persistence, request, { authorize: (threadId) => threadId.startsWith('lesson:') }),
+  upload: (request: Request) => upload(request, USER),
+  file: (request: Request) => serveFile(request, USER),
+};
 
+/** `POST`: a turn, streamed as server-sent events. */
+async function turn(request: Request): Promise<Response> {
   const params = await chatParamsFromRequest(request);
   const page = requestSchema.safeParse(params.forwardedProps);
   if (!page.success) return Response.json({ error: 'Bad page context' }, { status: 400 });

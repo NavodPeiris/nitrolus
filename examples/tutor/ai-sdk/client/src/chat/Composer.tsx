@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { COMMANDS, MENTIONS, type Command, type Mention, type Suggestion } from '../../shared/tools';
+import { COMMANDS, MENTIONS, type Command, type Mention, type Suggestion } from '@shared/tools';
 import { Icon } from './icons';
 
 /** What the message box holds before a turn goes out. */

@@ -4,16 +4,18 @@ The same agentic app built five times, to compare how much work each stack
 takes. `nitrolus/` is the reference. The others rebuild it as closely as
 they can, with each framework's own primitives:
 
-| Folder | Stack | Dev port |
-| --- | --- | --- |
-| `nitrolus/` | Nitrolus (reference) | 5173 |
-| `mastra/` | Mastra (agent + server) with a React client | 5174 |
-| `copilotkit/` | CopilotKit | 5175 |
-| `ai-sdk/` | Vercel AI SDK (`ai`, `@ai-sdk/react`) | 5176 |
-| `tanstack-ai/` | TanStack AI | 5177 |
+| Folder | Stack |
+| --- | --- |
+| `nitrolus/` | Nitrolus (reference) |
+| `mastra/` | Mastra (agent + server) with a React client |
+| `copilotkit/` | CopilotKit |
+| `ai-sdk/` | Vercel AI SDK (`ai`, `@ai-sdk/react`) |
+| `tanstack-ai/` | TanStack AI |
 
-Run the reference to see the target: `cd nitrolus && pnpm dev`, then open
-http://localhost:5173 (stop any other dev server on that port first).
+Each one is an Express API in `server/` (port 3000) and a React app in
+`client/` (port 5734), so run one at a time. To see the target:
+`cd nitrolus/server && pnpm dev`, then `cd nitrolus/client && pnpm dev` in a
+second terminal, and open http://localhost:5734.
 
 ## Rules for a fair comparison
 

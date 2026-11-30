@@ -15,8 +15,8 @@ import {
   statsSchema,
   textInputSchema,
   walkthroughResultSchema,
-} from '../shared/schemas';
-import { COMMANDS, toolIcon, toolLabel, toolMeta, type CardKind } from '../shared/tools-meta';
+} from '@shared/schemas';
+import { COMMANDS, toolIcon, toolLabel, toolMeta, type CardKind } from '@shared/tools-meta';
 import { Chart, CodeDiff, DataTable, Invalid, LinkList, PageCard, Pending, Plan, Stats } from './cards';
 import { Avatar, KitIcon, type Icon } from './icons';
 import { Markdown } from './Markdown';

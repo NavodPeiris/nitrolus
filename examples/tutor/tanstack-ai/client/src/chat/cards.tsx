@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { ChartProps, CodeDiffProps, DataTableProps, LinkListProps, PageResult, PlanProps, StatsProps } from '../../shared/schemas';
+import type { ChartProps, CodeDiffProps, DataTableProps, LinkListProps, PageResult, PlanProps, StatsProps } from '@shared/schemas';
 import { Icon } from './icons';
 import { Glow, Surface, useSpotlight } from './spotlight';
 

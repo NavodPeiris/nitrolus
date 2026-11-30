@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import type { ChoiceQuestionProps, OptionListProps, QuestionFlowProps, TextQuestionProps } from '../../shared/schemas';
+import type { ChoiceQuestionProps, OptionListProps, QuestionFlowProps, TextQuestionProps } from '@shared/schemas';
 import { Icon } from './icons';
 import { SpotlightFrame, Surface } from './spotlight';
 

@@ -1,8 +1,8 @@
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport, type FileUIPart, type UIMessage } from 'ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Walkthrough } from '../shared/schemas';
-import { toolMeta } from '../shared/tools-meta';
+import type { Walkthrough } from '@shared/schemas';
+import { toolMeta } from '@shared/tools-meta';
 import type { OnScreen } from './Walkthrough';
 
 export interface Mention {

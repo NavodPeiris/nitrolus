@@ -1,22 +1,56 @@
 # SQL tutor with Mastra
 
-The SQL tutor from `../SPEC.md`, built with Mastra: a Mastra agent and the
-Mastra server (`mastra dev`), streamed to a React client through AI SDK UI
-(`useChat`), as Mastra's own React + Vite guide does it.
+The SQL tutor from `../SPEC.md`, built with Mastra: a Mastra agent, used as
+a library from an Express server, streamed to a React client through AI SDK
+UI (`useChat`), as Mastra's own React + Vite guide does it.
+
+It's two separate packages: an Express API in `server/` and a React app
+in `client/`. Run each in its own terminal:
 
 ```sh
-pnpm install
-pnpm dev        # http://localhost:5174 (Mastra server and Studio on http://localhost:4174)
+cd server && pnpm install && pnpm dev   # the API on http://localhost:3000
+cd client && pnpm install && pnpm dev   # the page on http://localhost:5734
 ```
 
-`pnpm dev` runs two processes with `concurrently`: `mastra dev` (the agent,
-memory and the app's routes under `/tutor`, port 4174) and `vite` (the
-client, port 5174, which proxies `/tutor` to 4174). If you start it from an
-AI agent's shell, unset `AI_AGENT` and `CLAUDECODE` first.
+The page calls `/tutor/...` on its own origin, and Vite forwards those
+requests to the API (`server.proxy` in `client/vite.config.ts`; `API_URL`
+points it elsewhere). In production, put both behind one origin the same
+way: serve `client/dist` (`pnpm build`) and send `/tutor` to the server
+(`pnpm start`). If you start the client's dev server from an AI agent's
+shell, unset `AI_AGENT` and `CLAUDECODE` first.
+
+## The server
+
+[`server/src/index.ts`](server/src/index.ts) is the whole server, written like
+any Express app: `const app: Express = express()`, one `app.get` or
+`app.post` per route with a comment saying what it does, then
+`app.listen`. Your own logging or database work goes inside a route,
+before or after the handler it calls. The routes:
+
+| Route | Handler | What it does |
+| --- | --- | --- |
+| `POST /tutor/chat` | `tutorApi.chat` | Validates the turn (a message, an edit, or a question's answer that resumes the suspended run), runs `handleChatStream` and streams the reply, then suggestions |
+| `GET /tutor/history?lessonId=` | `tutorApi.history` | The lesson's thread from Mastra memory, as AI SDK UI messages |
+| `POST /tutor/new-chat` | `tutorApi.newChat` | The lesson's thread starts over |
+| `POST /tutor/upload` | `tutorApi.upload` | Attaches an image (form field `file`) |
+| `GET /tutor/files/:id` | `tutorApi.file` | An attached image |
+| `GET /tutor/pages/:id` | `tutorApi.pageInfo` | A page's name and revisions |
+| `GET /tutor/pages/:id/:revision` | `tutorApi.pageContent` | A revision's HTML, under a strict CSP |
+
+The handlers (`server/src/tutor/handlers.ts`) take a Fetch `Request` and
+return a `Response`, and use the `Mastra` instance (`server/src/mastra/index.ts`)
+directly: its agents, memory and tools. `serveFetch` (`server/src/http.ts`)
+runs them on Express, streams the reply as it's written and aborts the
+request's signal (which stops the agent) when the browser disconnects.
+Don't put a body parser in front of them: they read the body themselves.
+
+`pnpm studio` in `server/` runs `mastra dev`: Mastra Studio and Mastra's own
+API on http://localhost:4174, for the same agents and tools. It's a separate
+process with its own memory, so it doesn't see the app's threads.
 
 ## Models
 
-`.env` (copied from `../nitrolus/.env`) holds `OPENROUTER_API_KEY`.
+`server/.env` (copied from `../nitrolus/server/.env`) holds `OPENROUTER_API_KEY`.
 `OPENROUTER_MODEL` picks the model for the chat and pages (default
 `deepseek/deepseek-v4.1-flash-1017`).
 Both go through Mastra's model router (`openrouter/<id>`), which reads the
@@ -43,23 +77,30 @@ sees your editor's code and the lesson you're on.
 | Edit your latest message | It's sent again in place: the old turn is dropped from Mastra memory first |
 | New chat, switch lessons | Each lesson has its own Mastra memory thread (`demo-user:<lessonId>`) |
 
-Mastra Studio at http://localhost:4174 shows the agents, their tools and
-traces of each run.
+Mastra Studio (`pnpm studio` in `server/`, http://localhost:4174) shows the
+agents and their tools, and you can chat with them there.
 
 ## Files
 
 | File | What it is |
 | --- | --- |
-| `src/mastra/index.ts` | The `Mastra` instance: agents, in-memory storage, server port and routes |
-| `src/mastra/agent.ts` | The tutor `Agent`: per-turn instructions, tools, `Memory`, and a processor that adds the editor's code, `@` items and the walkthrough step on screen to the outbound prompt only |
-| `src/mastra/tools.ts` | The tools (`createTool`): questions suspend the run and resume with the answer; `code-walkthrough` is checked against PGlite |
-| `src/mastra/pages.ts` | The page-writer agent and the two page tools, pages kept in memory |
-| `src/mastra/routes.ts` | `/tutor/chat` (validates the turn, runs `handleChatStream`, appends suggestions), history, new chat, uploads, pages |
-| `src/mastra/context.ts` | The request context every turn carries |
-| `src/mastra/demo-model.ts` | The stand-in model |
-| `src/mastra/data.ts`, `learners.ts` | Shared with the reference, unchanged |
-| `src/shared/tools-meta.ts` | How each tool shows: card or line, labels, `/` command |
-| `src/shared/schemas.ts` | The cards' props (zod), used by tools and client |
-| `src/chat/*` | The client: `useTutor` (around `useChat`), panel and stage, phone bottom sheet and launcher, thread, composer, cards, questions, walkthrough player, markdown, icons |
-| `src/App.tsx` | The lesson page (shared) and the chat: a column beside the lesson (closable, reopened by a floating button), or a bottom sheet on a phone |
-| `src/styles.css`, `src/app.css` | Nitrolus's stylesheet and the page's, copied unchanged |
+| `server/package.json` | The API's packages and scripts: `dev` (reloads on change), `start`, `studio` |
+| `server/src/index.ts` | The Express server: every route, then `app.listen` |
+| `server/src/config/env.ts` | Loads `server/.env` before the other modules read it |
+| `server/src/http.ts` | `serveFetch`: runs a Fetch handler on Express |
+| `server/src/tutor/handlers.ts` | The `/tutor` handlers: the chat turn (validates it, runs `handleChatStream`, appends suggestions), history, new chat, uploads, pages |
+| `server/src/mastra/index.ts` | The `Mastra` instance: agents and in-memory storage |
+| `server/src/mastra/agent.ts` | The tutor `Agent`: per-turn instructions, tools, `Memory`, and a processor that adds the editor's code, `@` items and the walkthrough step on screen to the outbound prompt only |
+| `server/src/mastra/tools.ts` | The tools (`createTool`): questions suspend the run and resume with the answer; `code-walkthrough` is checked against PGlite |
+| `server/src/mastra/pages.ts` | The page-writer agent and the two page tools, pages kept in memory |
+| `server/src/mastra/context.ts` | The request context every turn carries |
+| `server/src/llm/demo-model.ts` | The stand-in model |
+| `server/src/data/lessons.ts`, `server/src/data/learners.ts` | Shared with the reference, unchanged |
+| `server/src/shared/tools-meta.ts` | How each tool shows: card or line, labels, `/` command. The client imports it as `@shared/tools-meta` |
+| `server/src/shared/schemas.ts` | The cards' props (zod), used by tools and client (`@shared/schemas`) |
+| `client/package.json` | The page's packages and scripts: `dev`, `build` |
+| `client/vite.config.ts` | The React app's build, the `@shared` alias, and forwarding `/tutor` to the server in development |
+| `client/index.html`, `client/src/main.tsx` | The page's entry |
+| `client/src/chat/*` | The client: `useTutor` (around `useChat`), panel and stage, phone bottom sheet and launcher, thread, composer, cards, questions, walkthrough player, markdown, icons |
+| `client/src/App.tsx` | The lesson page (shared) and the chat: a column beside the lesson (closable, reopened by a floating button), or a bottom sheet on a phone |
+| `client/src/styles.css`, `client/src/app.css` | Nitrolus's stylesheet and the page's, copied unchanged |

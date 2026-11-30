@@ -1,2 +1,6 @@
 # Its own root: installs apart from the nitrolus package above.
 minimumReleaseAge: 10080
+# esbuild (used by tsx) ships its binary as a package; its install script
+# only checks it, so it doesn't need to run.
+allowBuilds:
+  esbuild: false

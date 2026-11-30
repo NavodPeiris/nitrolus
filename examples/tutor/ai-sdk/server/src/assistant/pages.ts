@@ -1,7 +1,7 @@
 import { generateText, tool } from 'ai';
 import * as z from 'zod';
-import { TABLES } from './data';
-import { chatModel } from './model';
+import { TABLES } from '../data/lessons';
+import { chatModel } from '../llm/model';
 
 /**
  * Interactive pages (`create-artifact`, `revise-artifact`): the model writes one self-contained HTML file,

@@ -8,7 +8,11 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "node"],
+    "paths": {
+      // Code the server shares with the page (vite.config.ts has the same alias).
+      "@shared/*": ["../server/src/shared/*"]
+    }
   },
-  "include": ["src", "server", "shared", "vite.config.ts"]
+  "include": ["src", "vite.config.ts"]
 }

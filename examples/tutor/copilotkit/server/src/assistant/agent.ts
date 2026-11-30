@@ -9,11 +9,11 @@ import {
 } from '@copilotkit/runtime/v2';
 import { stepCountIs, streamText, type ModelMessage, type ToolSet } from 'ai';
 import * as z from 'zod';
-import { LESSON_IDS, LESSONS } from './data';
-import { learnerSummary } from './learners';
-import { chatModel } from './model';
+import { LESSON_IDS, LESSONS } from '../data/lessons';
+import { learnerSummary } from '../data/learners';
+import { chatModel } from '../llm/model';
+import { findUpload } from '../data/uploads';
 import { serverTools } from './tools';
-import { findUpload } from './uploads';
 
 type RunAgentInput = BuiltInAgentFactoryContext['input'];
 type Message = RunAgentInput['messages'][number];
@@ -179,5 +179,7 @@ const runtime = new CopilotRuntime({
   identifyUser: () => USER,
 });
 
-/** `/api/copilotkit/*`: CopilotKit's runtime (info, run, connect, stop). */
-export const copilotHandler = createCopilotRuntimeHandler({ runtime, basePath: '/api/copilotkit' });
+/** CopilotKit's runtime (info, run, connect, stop), mounted at
+ * `/api/copilotkit` (routes/copilotkit.ts). The base path is the part after
+ * the mount: the Node handler reads `req.url`, which Express has cut. */
+export const copilotHandler = createCopilotRuntimeHandler({ runtime, basePath: '/' });

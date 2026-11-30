@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { IconName } from '../../shared/tools';
+import type { IconName } from '@shared/tools';
 
 /** The icon set, drawn to match the reference's look. */
 const PATHS: Record<IconName, ReactNode> = {

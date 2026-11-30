@@ -16,9 +16,9 @@ import {
 } from 'ai';
 import * as z from 'zod';
 import { ASKERS, QUESTION_TOOLS, type DataParts, type MessageMetadata, type Suggestion } from '../shared/tools';
-import { LESSON_IDS, LESSONS, type LessonId } from './data';
-import { learnerSummary } from './learners';
-import { chatModel } from './model';
+import { LESSON_IDS, LESSONS, type LessonId } from '../data/lessons';
+import { learnerSummary } from '../data/learners';
+import { chatModel } from '../llm/model';
 import { pageTurn } from './pages';
 import { makeTools, validAnswer, type TutorTools } from './tools';
 
@@ -262,31 +262,38 @@ async function upload(request: Request, userId: string): Promise<Response> {
   return Response.json({ url: `/api/chat/file/${id}`, mediaType: file.type, filename: file.name });
 }
 
-/** Every `/api/chat` route. */
-export async function chatApi(request: Request): Promise<Response> {
-  try {
-    const user = await authenticate(request);
-    const url = new URL(request.url);
-    const path = url.pathname.replace(/^\/api\/chat/, '');
-    if (path === '/upload' && request.method === 'POST') return await upload(request, user.id);
-    if (path.startsWith('/file/') && request.method === 'GET') {
-      const file = files.get(fileId(url.pathname) ?? '');
-      if (!file || file.ownerId !== user.id) return new Response('Not found', { status: 404 });
-      return new Response(file.data, { headers: { 'content-type': file.mediaType, 'x-content-type-options': 'nosniff' } });
+/** Runs a route as the signed-in user, and answers an `HttpError` with its status. */
+const route =
+  (handler: (request: Request, userId: string) => Response | Promise<Response>) =>
+  async (request: Request): Promise<Response> => {
+    try {
+      const user = await authenticate(request);
+      return await handler(request, user.id);
+    } catch (error) {
+      if (error instanceof HttpError) return Response.json({ error: error.message }, { status: error.status });
+      throw error;
     }
-    if (path !== '' && path !== '/') return new Response('Not found', { status: 404 });
-    if (request.method === 'POST') return await turn(request, user.id);
-    const page = pageSchema.safeParse({ lessonId: url.searchParams.get('lessonId') });
-    if (!page.success) throw new HttpError(400, 'Unknown lesson');
-    const key = `${user.id}:${page.data.lessonId}`;
-    if (request.method === 'GET') return Response.json(threads.get(key) ?? []);
-    if (request.method === 'DELETE') {
-      threads.delete(key);
-      return new Response(null, { status: 204 });
-    }
-    return new Response('Method not allowed', { status: 405 });
-  } catch (error) {
-    if (error instanceof HttpError) return Response.json({ error: error.message }, { status: error.status });
-    throw error;
-  }
+  };
+
+/** The conversation `?lessonId=` names. */
+function threadKey(request: Request, userId: string) {
+  const page = pageSchema.safeParse({ lessonId: new URL(request.url).searchParams.get('lessonId') });
+  if (!page.success) throw new HttpError(400, 'Unknown lesson');
+  return `${userId}:${page.data.lessonId}`;
 }
+
+/** The `/api/chat` handlers, each a Fetch handler (routes/chat.ts mounts them). */
+export const chatApi = {
+  turn: route(turn),
+  history: route((request, userId) => Response.json(threads.get(threadKey(request, userId)) ?? [])),
+  clear: route((request, userId) => {
+    threads.delete(threadKey(request, userId));
+    return new Response(null, { status: 204 });
+  }),
+  upload: route(upload),
+  file: route((request, userId) => {
+    const file = files.get(fileId(new URL(request.url).pathname) ?? '');
+    if (!file || file.ownerId !== userId) return new Response('Not found', { status: 404 });
+    return new Response(file.data, { headers: { 'content-type': file.mediaType, 'x-content-type-options': 'nosniff' } });
+  }),
+};

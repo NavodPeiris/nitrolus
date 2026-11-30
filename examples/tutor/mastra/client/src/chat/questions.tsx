@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import type * as z from 'zod';
-import type { optionListSchema, questionFlowSchema, singleChoiceSchema, textInputSchema } from '../shared/schemas';
+import type { optionListSchema, questionFlowSchema, singleChoiceSchema, textInputSchema } from '@shared/schemas';
 import { Glow, Surface, useSpotlight } from './cards';
 import { KitIcon } from './icons';
 

@@ -1,6 +1,9 @@
 # Its own root. Every package, transitive ones too, must be at least two
 # weeks old (in minutes).
 minimumReleaseAge: 20160
-# Scarf is install telemetry: don't run it.
 allowBuilds:
+  # Scarf is install telemetry: don't run it.
   '@scarf/scarf': false
+  # esbuild (used by tsx) ships its binary as a package; its install script
+  # only checks it, so it doesn't need to run.
+  esbuild: false

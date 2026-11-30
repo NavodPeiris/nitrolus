@@ -12,8 +12,8 @@ import {
   walkthroughTool,
 } from 'nitrolus/builtins';
 import * as z from 'zod';
-import { LESSON_IDS, LESSONS, READING, runQuery, TABLE_NAMES, TABLES, TOPICS, type QueryResult } from './data';
-import { learner } from './learners';
+import { LESSON_IDS, LESSONS, READING, runQuery, TABLE_NAMES, TABLES, TOPICS, type QueryResult } from '../data/lessons';
+import { learner } from '../data/learners';
 import { createArtifact, reviseArtifact } from './walkthroughs';
 
 /** What every tool gets for the turn: who and where, and what the

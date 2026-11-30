@@ -7,8 +7,8 @@ import {
   viewerShellHtml,
   VIEWER_SHELL_HEADERS,
 } from 'nitrolus/artifacts';
-import { DATASETS } from './data';
-import { chatModel } from './model';
+import { DATASETS } from '../data/lessons';
+import { chatModel } from '../llm/model';
 
 /**
  * Code walkthroughs and visual explainers, as AB makes them: the model

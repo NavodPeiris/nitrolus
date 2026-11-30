@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Walkthrough as WalkthroughData } from '../shared/schemas';
+import type { Walkthrough as WalkthroughData } from '@shared/schemas';
 import { Glow, useSpotlight } from './cards';
 import { KitIcon } from './icons';
 

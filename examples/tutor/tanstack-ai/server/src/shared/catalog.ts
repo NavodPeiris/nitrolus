@@ -2,7 +2,7 @@
  * How each tool shows in the chat: its line (pending, done, failed, with
  * `{{input.x}}` placeholders), its card, whether it's a lookup, and its `/`
  * command. Plain data, read by the client; the server's definitions live in
- * `server/tools.ts` and `server/pages.ts`.
+ * `server/src/assistant/tools.ts` and `server/src/assistant/pages.ts`.
  */
 
 export type Tone = 'neutral' | 'brand' | 'success' | 'warning' | 'error' | 'info' | 'accent';

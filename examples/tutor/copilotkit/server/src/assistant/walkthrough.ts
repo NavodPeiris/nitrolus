@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { runQuery } from './data';
+import { runQuery } from '../data/lessons';
 
 /** A code walkthrough the chat model writes: the code, and the lines each
  * step runs with the data after it. Played beside the thread. */

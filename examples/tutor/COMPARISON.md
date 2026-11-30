@@ -6,7 +6,10 @@ rebuild was done from that stack's own docs, without importing any Nitrolus
 code. The lesson data, the PGlite query runner, the page around the chat
 and the stylesheet were shared and copied unchanged, so the comparison is
 about the agent, the tools, the stream and the chat UI. The chat that opens
-and closes and the phone sheet came later, in all five.
+and closes and the phone sheet came later, in all five. So did the split
+into a `client/` (React and Vite, port 5734) and a `server/` (Express, port
+3000), each with its own `package.json`; every server's routes are written
+on `app` in `server/src/index.ts`.
 
 ## The numbers
 
@@ -14,24 +17,36 @@ Counted with one script for all five: non-blank, non-comment lines of
 `.ts`, `.tsx`, `.js`, `.mjs` and `.css` the app wrote itself. Shared copies,
 `node_modules`, build output, generated files and demo models are left out;
 CSS counts only lines that aren't in the shared stylesheet or the page's
-CSS. (Bundle sizes
-were measured before code walkthroughs and the phone sheet were added.)
+CSS. Client is everything in `client/`, its Vite config included; Server is
+everything in `server/`, including the files there that the client imports
+too (the rebuilds' tool display tables and schemas). Dependencies and
+installed packages count the client and the server together, each package
+once; every server now runs on Express, which adds about 65 installed
+packages to each app. The client bundle is the gzip size of every JS, CSS
+and HTML file `vite build` writes, as Vite reports it.
 
 | | Nitrolus | Mastra | CopilotKit | AI SDK | TanStack AI |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Lines of code** | **558** | 3,058 | 3,110 | 3,375 | 3,060 |
-| vs Nitrolus | 1× | 5.5× | 5.6× | 6.0× | 5.5× |
-| Client | 122 | 2,344 | 2,503 | 2,266 | 2,139 |
-| Server | 407 | 704 | 537 | 1,085 | 879 |
-| Files | 7 | 21 | 21 | 22 | 19 |
-| Direct dependencies | 14 | 20 | 16 | 15 | 16 |
-| Installed packages | 50 | 429 | 763 | 53 | 44 |
-| Client bundle (gzip) | 160 KB | 144 KB | 3,702 KB | 139 KB | 152 KB |
+| **Lines of code** | **610** | 3,114 | 3,107 | 3,406 | 3,095 |
+| vs Nitrolus | 1× | 5.1× | 5.1× | 5.6× | 5.1× |
+| Client | 145 | 2,085 | 2,519 | 2,285 | 2,161 |
+| Server | 465 | 1,029 | 588 | 1,121 | 934 |
+| Files | 9 | 25 | 24 | 25 | 23 |
+| Direct dependencies | 17 | 22 | 19 | 18 | 19 |
+| Installed packages | 116 | 477 | 765 | 134 | 121 |
+| Client bundle (gzip) | 172 KB | 154 KB | 3,798 KB | 148 KB | 188 KB |
 
-Most of Nitrolus's 558 lines are the 21 tool definitions (289 in
-`server/tools.ts`), which every stack needs in some form. The chat itself is
-about 70 lines of server setup and about 110 of client code, which includes
-opening and closing the chat and the phone sheet.
+Each app except CopilotKit builds into one script and one stylesheet, so
+the page loads all of it. CopilotKit splits its bundle: the page loads about
+810 KB up front, and the rest (a syntax highlighter's languages and
+engine, KaTeX and more) loads only when it's needed.
+
+Most of Nitrolus's 610 lines are the 21 tool definitions (289 in
+`server/src/assistant/tools.ts`), which every stack needs in some form. The
+chat itself is about 120 lines of server code (78 setting up the chat in
+`assistant/chat.ts`, 43 of Express routes in `index.ts`) and about 120 of
+client code, which includes opening and closing the chat and the phone
+sheet.
 
 ## Where the other stacks' code went
 
@@ -76,7 +91,7 @@ Stack-specific friction the rebuilds reported:
 - **Mastra:** tools have no display metadata; no client helper to resume a
   suspended tool after the user answers; the ready-made chat route passes
   the request body into the agent's options, so it needed its own route;
-  threads are lost on every `mastra dev` restart.
+  threads are kept in memory, so every server restart loses them.
 - **CopilotKit:** `CopilotChat` can't produce this markup, so the panel is
   headless (about 2,300 lines); the built-in agent's classic mode couldn't
   give per-turn prompts or a first-step-only forced tool, so it uses factory
@@ -108,13 +123,19 @@ Stack-specific friction the rebuilds reported:
   came after the rebuilds: theirs retry without a limit, and their
   descriptions name the tables without their columns or rows.
 - **An offline demo model** (Mastra's rebuild added one too).
-- **The assistant inspector** for development.
+- **The assistant inspector** for development, with a Trace tab showing
+  each model call's timing, tokens, cache hits and cost.
+- **Recorded turns**: the server records each turn
+  (`GET /api/chat/recordings`), and a recording can be replayed against
+  the tools as an eval with `nitrolus eval`.
 
 ## How sure these results are
 
-- Every app typechecks and builds. The open/close chat and the phone sheet
-  have tests in Nitrolus but haven't been tried in a browser in any of the
-  five. How far each was tested with a real
+- Every app typechecks and builds. After the move to Express, each server
+  was typechecked again, started, and its routes called; Nitrolus and
+  Mastra also streamed a turn from their demo models. The open/close chat
+  and the phone sheet have tests in Nitrolus but haven't been tried in a
+  browser in any of the five. How far each was tested with a real
   model varies: each rebuild made one or two real turns (a query, a quiz or
   a forced tool), the Mastra and CopilotKit rebuilds clicked through most
   paths in a browser against a stub model, the AI SDK rebuild checked
@@ -123,8 +144,9 @@ Stack-specific friction the rebuilds reported:
 - All five check only the last step of a walkthrough against the real
   result; a free model made up rows in earlier steps in one test run.
 - Those real turns used the free Nemotron models. All five now default to
-  `deepseek/deepseek-v4.1-flash-1017` for the chat and pages, and haven't
-  been tried with it yet.
+  `deepseek/deepseek-v4.1-flash-1017` for the chat and pages. The Nitrolus
+  version has since made real turns with it (to measure its engines and the
+  prompt cache); the four rebuilds haven't been tried with it yet.
 - Lines of code is a proxy for effort, not a measure of it. The rebuilds
   also had the reference to copy markup and behaviour from, and its
   stylesheet for free; starting from nothing would take more.

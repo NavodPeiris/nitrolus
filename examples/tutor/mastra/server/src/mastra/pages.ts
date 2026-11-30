@@ -3,9 +3,9 @@ import { Agent } from '@mastra/core/agent';
 import { createTool } from '@mastra/core/tools';
 import * as z from 'zod';
 import { pageResultSchema } from '../shared/schemas';
-import { DATASETS } from './data';
+import { DATASETS } from '../data/lessons';
 import { userOf } from './context';
-import { demoModel, useDemoModel } from './demo-model';
+import { demoModel, useDemoModel } from '../llm/demo-model';
 
 /**
  * Interactive pages (`/artifact`): a second agent writes one self-contained

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PageOutput } from '../../server/pages';
+import type { PageOutput } from '@server/assistant/pages';
 import { Icon } from './icons';
 import { Glow, useSpotlight } from './spotlight';
 

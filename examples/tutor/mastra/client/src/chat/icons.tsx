@@ -24,7 +24,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import type { IconName, Tone } from '../shared/tools-meta';
+import type { IconName, Tone } from '@shared/tools-meta';
 
 /** The chat's icons (lucide), by the names the tool table uses. */
 const ICONS: Record<IconName | 'chevron-down' | 'chevron-left' | 'chevron-right' | 'copy' | 'close' | 'attach' | 'send' | 'new-chat' | 'maximize' | 'minimize' | 'image' | 'at', LucideIcon> = {

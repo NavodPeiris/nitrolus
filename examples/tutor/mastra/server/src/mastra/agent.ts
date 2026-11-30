@@ -2,8 +2,8 @@ import { Agent } from '@mastra/core/agent';
 import type { ProcessLLMRequestArgs } from '@mastra/core/processors';
 import { Memory } from '@mastra/memory';
 import { turnOf } from './context';
-import { demoModel, useDemoModel } from './demo-model';
-import { learnerSummary } from './learners';
+import { demoModel, useDemoModel } from '../llm/demo-model';
+import { learnerSummary } from '../data/learners';
 import { tools } from './tools';
 
 /** OpenRouter through Mastra's model router (it reads OPENROUTER_API_KEY),

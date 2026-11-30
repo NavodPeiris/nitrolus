@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { COMMANDS, type Command } from '../shared/tools-meta';
+import { COMMANDS, type Command } from '@shared/tools-meta';
 import { KitIcon } from './icons';
 import { MentionChip } from './Thread';
 import type { Mention, Suggestion, Tutor } from './use-tutor';

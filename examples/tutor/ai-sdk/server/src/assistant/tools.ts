@@ -1,7 +1,7 @@
 import { tool } from 'ai';
 import * as z from 'zod';
-import { LESSON_IDS, LESSONS, READING, runQuery, TABLE_NAMES, TABLES, TOPICS, type LessonId, type QueryResult } from './data';
-import { learner } from './learners';
+import { LESSON_IDS, LESSONS, READING, runQuery, TABLE_NAMES, TABLES, TOPICS, type LessonId, type QueryResult } from '../data/lessons';
+import { learner } from '../data/learners';
 import { pageTools, type PageContext } from './pages';
 import {
   chartSchema,

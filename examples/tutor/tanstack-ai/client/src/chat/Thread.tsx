@@ -4,7 +4,7 @@ import { TextPart } from '@tanstack/ai-react/ui';
 import { createHighlighter } from '@tanstack/highlight/core';
 import { sql } from '@tanstack/highlight/languages/sql';
 import { createTanStackMarkdownHighlighter } from '@tanstack/highlight/markdown';
-import { QUESTION_CARDS, TOOL_LOOKS, toolIcon, toolLabel, type IconName } from '../../shared/catalog';
+import { QUESTION_CARDS, TOOL_LOOKS, toolIcon, toolLabel, type IconName } from '@shared/catalog';
 import { Chart, CodeDiff, DataTable, LinkList, PageCard, Plan, Stats } from './cards';
 import { MentionChip } from './Composer';
 import { Avatar, Icon } from './icons';

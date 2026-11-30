@@ -1,4 +1,4 @@
-import type { IconName, Tone } from '../shared/tools-meta';
+import type { IconName, Tone } from '@shared/tools-meta';
 import { Composer } from './Composer';
 import { Avatar, KitIcon, type Icon } from './icons';
 import { Thread } from './Thread';

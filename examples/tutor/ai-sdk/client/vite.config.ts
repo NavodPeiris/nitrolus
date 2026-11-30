@@ -1,30 +1,27 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vite';
 
-/** Serves the chat endpoint and the pages from the dev server, so one
- * command runs it all. Server modules load through Vite, so edits reload
- * without a restart. */
-const tutorApi = (): Plugin => ({
-  name: 'tutor-api',
-  configureServer(server) {
-    const load = async () => ({
-      ...((await server.ssrLoadModule('/server/http.ts')) as typeof import('./server/http')),
-      ...((await server.ssrLoadModule('/server/chat.ts')) as typeof import('./server/chat')),
-      ...((await server.ssrLoadModule('/server/pages.ts')) as typeof import('./server/pages')),
-    });
-    server.middlewares.use('/api/chat', async (req, res) => {
-      const { serveFetch, chatApi } = await load();
-      await serveFetch(req, res, chatApi);
-    });
-    server.middlewares.use('/api/artifacts', async (req, res) => {
-      const { serveFetch, artifactsApi } = await load();
-      await serveFetch(req, res, async (request) => artifactsApi(request, 'demo-user'));
-    });
+/** The page runs on port 5734 and the API in ../server (Express, port
+ * 3000). In development Vite forwards the API's routes there, so the page
+ * calls `/api/...` on its own origin; in production put both behind one
+ * origin the same way. */
+const api = process.env.API_URL ?? 'http://localhost:3000';
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    port: 5734,
+    strictPort: true,
+    proxy: { '/api': api },
+    // `@shared` lives in ../server.
+    fs: { allow: ['..'] },
   },
-});
-
-export default defineConfig(({ mode }) => {
-  // OPENROUTER_* from .env, for the server only.
-  for (const [key, value] of Object.entries(loadEnv(mode, process.cwd(), ['OPENROUTER_']))) process.env[key] ??= value;
-  return { plugins: [react(), tutorApi()], server: { port: 5176, strictPort: true } };
+  preview: {
+    port: 5734,
+    strictPort: true,
+    proxy: { '/api': api },
+  },
+  // How each tool shows, shared with the server.
+  resolve: { alias: { '@shared': fileURLToPath(new URL('../server/src/shared', import.meta.url)) } },
 });

@@ -1,7 +1,7 @@
 import { tool, type ToolSet } from 'ai';
 import * as z from 'zod';
-import { LESSON_IDS, LESSONS, READING, runQuery, TABLE_NAMES, TABLES, TOPICS, type QueryResult } from './data';
-import { learner } from './learners';
+import { LESSON_IDS, LESSONS, READING, runQuery, TABLE_NAMES, TABLES, TOPICS, type QueryResult } from '../data/lessons';
+import { learner } from '../data/learners';
 import { createPage, revisePage, type PageResult } from './pages';
 import { checkWalkthrough, walkthroughSchema } from './walkthrough';
 

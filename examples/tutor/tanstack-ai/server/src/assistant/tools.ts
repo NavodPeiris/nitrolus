@@ -21,8 +21,8 @@ import {
   walkthroughSchema,
   type Walkthrough,
 } from '../shared/schemas';
-import { LESSON_IDS, LESSONS, READING, runQuery, TABLE_NAMES, TABLES, TOPICS, type QueryResult } from './data';
-import { learner } from './learners';
+import { LESSON_IDS, LESSONS, READING, runQuery, TABLE_NAMES, TABLES, TOPICS, type QueryResult } from '../data/lessons';
+import { learner } from '../data/learners';
 import { createArtifact, reviseArtifact } from './pages';
 
 /** What every server tool gets for the turn (`chat({ context })`). */

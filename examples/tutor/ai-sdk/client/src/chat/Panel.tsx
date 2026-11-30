@@ -1,9 +1,9 @@
 import { Chat, useChat } from '@ai-sdk/react';
 import { DefaultChatTransport, getToolName, isToolUIPart, lastAssistantMessageIsCompleteWithToolCalls, type FileUIPart } from 'ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Walkthrough } from '../../server/schemas';
-import type { TutorMessage } from '../../server/chat';
-import { COMMANDS, QUESTION_TOOLS, type IconName, type Mention, type Suggestion, type Tone } from '../../shared/tools';
+import type { Walkthrough } from '@server/assistant/schemas';
+import type { TutorMessage } from '@server/assistant/chat';
+import { COMMANDS, QUESTION_TOOLS, type IconName, type Mention, type Suggestion, type Tone } from '@shared/tools';
 import { Composer, emptyDraft, type Draft } from './Composer';
 import { Avatar, Icon } from './icons';
 import { Launcher, Sheet } from './Sheet';

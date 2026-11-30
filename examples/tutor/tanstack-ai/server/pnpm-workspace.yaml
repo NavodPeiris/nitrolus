@@ -3,3 +3,6 @@
 minimumReleaseAge: 20160
 allowBuilds:
   '@openrouter/sdk': false
+  # esbuild (used by tsx) ships its binary as a package; its install script
+  # only checks it, so it doesn't need to run.
+  esbuild: false

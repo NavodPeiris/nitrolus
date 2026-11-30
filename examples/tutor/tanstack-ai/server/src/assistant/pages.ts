@@ -1,8 +1,8 @@
 import { chat, toolDefinition } from '@tanstack/ai';
 import * as z from 'zod';
 import { pageResultSchema, type PageResult } from '../shared/schemas';
-import { TABLES } from './data';
-import { chatAdapter } from './model';
+import { TABLES } from '../data/lessons';
+import { chatAdapter } from '../llm/model';
 import type { TutorContext } from './tools';
 
 /**

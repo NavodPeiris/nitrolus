@@ -1,0 +1,5 @@
+# Its own root: installs apart from the other examples. Every package,
+# transitive ones included, must be at least two weeks old.
+minimumReleaseAge: 20160
+allowBuilds:
+  '@openrouter/sdk': false

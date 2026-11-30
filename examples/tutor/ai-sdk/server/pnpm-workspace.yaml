@@ -1,2 +1,6 @@
 # Its own root: installs apart from the packages above. Versions at least two weeks old.
 minimumReleaseAge: 20160
+# esbuild (used by tsx) ships its binary as a package; its install script
+# only checks it, so it doesn't need to run.
+allowBuilds:
+  esbuild: false

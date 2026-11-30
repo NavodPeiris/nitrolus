@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type * as z from 'zod';
-import type { chartSchema, codeDiffSchema, DataTable as DataTableProps, linkListSchema, Plan as PlanProps, statsSchema } from '../shared/schemas';
+import type { chartSchema, codeDiffSchema, DataTable as DataTableProps, linkListSchema, Plan as PlanProps, statsSchema } from '@shared/schemas';
 import { KitIcon } from './icons';
 
 const cx = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ');

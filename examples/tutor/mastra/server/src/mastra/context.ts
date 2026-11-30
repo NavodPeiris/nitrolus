@@ -1,5 +1,5 @@
 import type { RequestContext } from '@mastra/core/request-context';
-import type { LessonId } from './data';
+import type { LessonId } from '../data/lessons';
 
 /** What the chat route puts in every turn's request context. */
 export interface TurnContext {

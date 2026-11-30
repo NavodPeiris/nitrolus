@@ -1,6 +1,6 @@
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 
-/** OpenRouter, from OPENROUTER_API_KEY in `.env` (loaded by vite.config.ts). */
+/** OpenRouter, from OPENROUTER_API_KEY in `.env` (loaded by config/env.ts). */
 const openrouter = () => {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error('Put OPENROUTER_API_KEY in .env');

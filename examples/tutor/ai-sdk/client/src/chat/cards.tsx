@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Chart as ChartProps, CodeDiff as CodeDiffProps, DataTable as DataTableProps, LinkList as LinkListProps, Plan as PlanProps, Stats as StatsProps } from '../../server/schemas';
+import type { Chart as ChartProps, CodeDiff as CodeDiffProps, DataTable as DataTableProps, LinkList as LinkListProps, Plan as PlanProps, Stats as StatsProps } from '@server/assistant/schemas';
 import { Surface } from './spotlight';
 
 /*

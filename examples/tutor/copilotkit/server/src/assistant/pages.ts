@@ -1,7 +1,7 @@
 import { generateText } from 'ai';
 import { randomUUID } from 'node:crypto';
-import { DATASETS } from './data';
-import { chatModel } from './model';
+import { DATASETS } from '../data/lessons';
+import { chatModel } from '../llm/model';
 
 /**
  * Interactive pages (`create-artifact`, `revise-artifact`):

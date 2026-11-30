@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import type { IconName } from '../../shared/tools';
+import type { IconName } from '@shared/tools';
 import { Icon } from './icons';
 
 /** "Ran the query": spinner-ish pulse while pending, tinted when failed. */

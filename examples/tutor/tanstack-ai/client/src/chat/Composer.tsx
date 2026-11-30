@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { COMMANDS, type Command, type Suggestion } from '../../shared/catalog';
+import { COMMANDS, type Command, type Suggestion } from '@shared/catalog';
 import { Icon } from './icons';
 
 /** What `@` can add to a message. */

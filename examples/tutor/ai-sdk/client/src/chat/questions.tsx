@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import type { OptionList as OptionListProps, QuestionFlow as QuestionFlowProps, SingleChoice, TextInput } from '../../server/schemas';
+import type { OptionList as OptionListProps, QuestionFlow as QuestionFlowProps, SingleChoice, TextInput } from '@server/assistant/schemas';
 import { Icon } from './icons';
 import { LitFrame, Surface } from './spotlight';
 

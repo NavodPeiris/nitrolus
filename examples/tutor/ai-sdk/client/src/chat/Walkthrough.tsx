@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import type { Walkthrough, WalkthroughResult } from '../../server/schemas';
+import type { Walkthrough, WalkthroughResult } from '@server/assistant/schemas';
 import { Icon } from './icons';
 import { Glow, useSpotlight } from './spotlight';
 

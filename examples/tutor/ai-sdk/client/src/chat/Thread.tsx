@@ -1,8 +1,8 @@
 import { getToolName, isToolUIPart, type ChatStatus } from 'ai';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { TutorMessage } from '../../server/chat';
-import type { PageOutput } from '../../server/pages';
-import { defaultLabels, toolIcon, TOOL_UI } from '../../shared/tools';
+import type { TutorMessage } from '@server/assistant/chat';
+import type { PageOutput } from '@server/assistant/pages';
+import { defaultLabels, toolIcon, TOOL_UI } from '@shared/tools';
 import { Chart, CodeDiff, DataTable, LinkList, Pending, Plan, Stats } from './cards';
 import { MentionChip } from './Composer';
 import { Icon } from './icons';

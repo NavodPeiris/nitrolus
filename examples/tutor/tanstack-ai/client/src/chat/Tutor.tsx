@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { fetchServerSentEvents, useChat, type UIMessage } from '@tanstack/ai-react';
-import { COMMANDS, TOOL_LOOKS, QUESTION_CARDS, type IconName, type Suggestion, type Tone } from '../../shared/catalog';
+import { COMMANDS, TOOL_LOOKS, QUESTION_CARDS, type IconName, type Suggestion, type Tone } from '@shared/catalog';
 import { Composer, type Draft, type Mention } from './Composer';
 import { Avatar, Icon } from './icons';
 import { Thread } from './Thread';
 import { ChatSheet, Launcher } from './sheet';
 import { StageContext, WalkthroughPlayer, type StageHandle } from './walkthrough';
-import type { Walkthrough, WalkthroughView } from '../../shared/schemas';
+import type { Walkthrough, WalkthroughView } from '@shared/schemas';
 
 /** What `@` can add: the server tells the model which items a message is about. */
 const MENTIONS: Mention[] = [
