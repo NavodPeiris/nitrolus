@@ -6,7 +6,7 @@ import * as z from 'zod';
 import { defineTool } from '../core/tool.js';
 import { memoryAllowance, periodBounds, postgresAllowance, postgresAllowanceSchema } from './allowance.js';
 import { createChat } from './chat.js';
-import { knexQuery } from './sql.js';
+import { drizzleQuery, knexQuery } from './sql.js';
 import { postgresThreadSchema, postgresThreadStore } from './postgres.js';
 import { memoryThreadStore } from './thread-store.js';
 
@@ -98,6 +98,21 @@ describe('knexQuery', () => {
     const db = knexQuery({ raw });
     expect(await db.query("select $2 as a, $1 as b where x ? 'k'", ['one', 'two'])).toEqual({ rows: [{ ok: 1 }] });
     expect(raw).toHaveBeenCalledWith("select ? as a, ? as b where x \\? 'k'", ['two', 'one']);
+  });
+});
+
+describe('drizzleQuery', () => {
+  it('runs the stores on the driver Drizzle wraps', async () => {
+    const pglite = new PGlite();
+    await pglite.exec(postgresThreadSchema());
+    const threads = postgresThreadStore(drizzleQuery({ $client: pglite }));
+    await threads.save({ id: 't1', ownerId: 'u1', context: '{}', messages: [], continuation: null });
+    expect((await threads.get('t1', 'u1'))?.id).toBe('t1');
+
+    // postgres.js: rows come back as an array from `unsafe`.
+    const unsafe = vi.fn(async () => [{ ok: 1 }]);
+    expect(await drizzleQuery({ $client: { unsafe } }).query('select $1', [1])).toEqual({ rows: [{ ok: 1 }] });
+    expect(() => drizzleQuery({ $client: {} })).toThrow(/neither query\(\) nor unsafe\(\)/);
   });
 });
 

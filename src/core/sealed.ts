@@ -1,6 +1,7 @@
 import type * as z from 'zod';
 
 const sealedSchemas = new WeakSet<object>();
+const ticketSchemas = new WeakSet<object>();
 
 type Def = {
   type: string;
@@ -23,11 +24,37 @@ const defOf = (schema: z.ZodType) => (schema as unknown as { _zod: { def: Def } 
  * code can still read it.
  *
  * `correctIndex: sealed(z.number())`
+ *
+ * With `ticket`, the model gets a ticket in its place (`sealed:...`) that it
+ * can hand to another tool: a tool whose input field is also
+ * `sealed(z.string(), { ticket: true })` gets the real value, swapped in on
+ * the server, and only for tickets from the same conversation. The browser
+ * gets neither. E.g. a card number found by one tool and charged by another.
  */
-export function sealed<T extends z.ZodType>(schema: T): T {
-  const copy = (schema as unknown as { clone(): T }).clone();
+export function sealed<T extends z.ZodType>(schema: T, { ticket = false }: { ticket?: boolean } = {}): T {
+  const described = (schema as unknown as { description?: string }).description;
+  const copy = ticket
+    ? (schema as unknown as { describe(text: string): T }).describe(
+        described ?? 'A sealed ticket (sealed:...) from an earlier tool result. Pass it on as it is.',
+      )
+    : (schema as unknown as { clone(): T }).clone();
   sealedSchemas.add(copy);
+  if (ticket) ticketSchemas.add(copy);
   return copy;
+}
+
+/** Whether a sealed field travels as a ticket. */
+const isTicketField = (schema: z.ZodType): boolean =>
+  ticketSchemas.has(schema) || (!!defOf(schema).innerType && isTicketField(defOf(schema).innerType!));
+
+/** Whether any field of `schema` travels as a ticket. */
+export function hasTickets(schema: z.ZodType, seen = new Set<z.ZodType>()): boolean {
+  if (seen.has(schema)) return false;
+  seen.add(schema);
+  if (ticketSchemas.has(schema)) return true;
+  const def = defOf(schema);
+  const lazy = def.type === 'lazy' && def.getter ? [def.getter()] : [];
+  return [...children(schema), ...lazy].some((child) => hasTickets(child, seen));
 }
 
 export const isSealed = (schema: unknown): boolean =>
@@ -60,53 +87,81 @@ export function hasSealed(schema: z.ZodType, seen = new Set<z.ZodType>()): boole
   return [...children(schema), ...lazy].some((child) => hasSealed(child, seen));
 }
 
-/**
- * `value` without its sealed fields: what the model and the browser get.
- * Values that don't match the schema are returned as they are.
- */
-export function withoutSealed(schema: z.ZodType, value: unknown): unknown {
+/** What to do with a sealed field's value: drop it, or put this in its place. */
+type OnSealed = (field: z.ZodType, value: unknown) => { drop: true } | { value: unknown };
+
+/** `value` with each sealed field handled by `onSealed`, following the schema. */
+function mapSealed(schema: z.ZodType, value: unknown, onSealed: OnSealed): unknown {
   if (value === null || value === undefined) return value;
   const def = defOf(schema);
+  const map = (inner: z.ZodType, item: unknown) => mapSealed(inner, item, onSealed);
   switch (def.type) {
     case 'object': {
       if (typeof value !== 'object' || Array.isArray(value)) return value;
       const result: Record<string, unknown> = {};
       for (const [key, field] of Object.entries(value as Record<string, unknown>)) {
         const fieldSchema = def.shape?.[key];
-        if (fieldSchema && isSealedField(fieldSchema)) continue;
-        result[key] = fieldSchema ? withoutSealed(fieldSchema, field) : field;
+        if (fieldSchema && isSealedField(fieldSchema)) {
+          const handled = onSealed(fieldSchema, field);
+          if ('value' in handled) result[key] = handled.value;
+          continue;
+        }
+        result[key] = fieldSchema ? map(fieldSchema, field) : field;
       }
       return result;
     }
     case 'array':
-      return Array.isArray(value) ? value.map((item) => withoutSealed(def.element!, item)) : value;
+      return Array.isArray(value) ? value.map((item) => map(def.element!, item)) : value;
     case 'tuple':
       return Array.isArray(value)
         ? value.map((item, index) => {
             const itemSchema = def.items?.[index] ?? def.rest;
-            return itemSchema ? withoutSealed(itemSchema, item) : item;
+            return itemSchema ? map(itemSchema, item) : item;
           })
         : value;
     case 'record':
       return typeof value === 'object'
-        ? Object.fromEntries(
-            Object.entries(value as Record<string, unknown>).map(([key, item]) => [
-              key,
-              withoutSealed(def.valueType!, item),
-            ]),
-          )
+        ? Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, map(def.valueType!, item)]))
         : value;
     case 'union': {
       const match = def.options?.find((option) => option.safeParse(value).success);
-      return match ? withoutSealed(match, value) : value;
+      return match ? map(match, value) : value;
     }
     case 'lazy':
-      return def.getter ? withoutSealed(def.getter(), value) : value;
+      return def.getter ? map(def.getter(), value) : value;
     case 'pipe':
-      return def.in ? withoutSealed(def.in, value) : value;
+      return def.in ? map(def.in, value) : value;
     default:
-      return def.innerType ? withoutSealed(def.innerType, value) : value;
+      return def.innerType ? map(def.innerType, value) : value;
   }
+}
+
+/**
+ * `value` without its sealed fields: what the model and the browser get.
+ * With `ticket`, ticket fields (`sealed(..., { ticket: true })`) get a
+ * ticket in their place instead: what the model gets. Values that don't
+ * match the schema are returned as they are.
+ */
+export function withoutSealed(schema: z.ZodType, value: unknown, ticket?: (value: unknown) => string): unknown {
+  return mapSealed(schema, value, (field, sealedValue) =>
+    ticket && isTicketField(field) ? { value: ticket(sealedValue) } : { drop: true },
+  );
+}
+
+/** Adds each ticket field's ticket and value in `value` to `into`. */
+export function collectTickets(schema: z.ZodType, value: unknown, ticket: (value: unknown) => string, into: Map<string, unknown>) {
+  mapSealed(schema, value, (field, sealedValue) => {
+    if (isTicketField(field) && sealedValue !== undefined) into.set(ticket(sealedValue), sealedValue);
+    return { value: sealedValue };
+  });
+}
+
+/** `input` with each ticket field's ticket swapped for its value; `open`
+ * throws for a ticket it doesn't know. */
+export function openTickets(schema: z.ZodType, input: unknown, open: (ticket: string) => unknown): unknown {
+  return mapSealed(schema, input, (field, sent) =>
+    isTicketField(field) && typeof sent === 'string' ? { value: open(sent) } : { value: sent },
+  );
 }
 
 /** A `z.toJSONSchema` override that leaves sealed fields out. */

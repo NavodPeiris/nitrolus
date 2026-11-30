@@ -32,3 +32,29 @@ export function prismaQuery(prisma: {
     },
   };
 }
+
+/**
+ * A Drizzle database as the query port: `postgresThreadStore(drizzleQuery(db))`.
+ * Works with the drivers Drizzle wraps for Postgres: node-postgres and
+ * PGlite (`query`) and postgres.js (`unsafe`).
+ */
+export function drizzleQuery(db: { $client: unknown }): PostgresQuery {
+  const client = db.$client as {
+    query?: (text: string, params: unknown[]) => Promise<{ rows: any[] } | any[]>;
+    unsafe?: (text: string, params: unknown[]) => PromiseLike<any[]>;
+  };
+  if (typeof client?.query === 'function')
+    return {
+      async query(text, params = []) {
+        const result = await client.query!(text, params as unknown[]);
+        return { rows: Array.isArray(result) ? result : result.rows };
+      },
+    };
+  if (typeof client?.unsafe === 'function')
+    return {
+      async query(text, params = []) {
+        return { rows: [...(await client.unsafe!(text, params as unknown[]))] };
+      },
+    };
+  throw new Error("drizzleQuery: this Drizzle client's driver has neither query() nor unsafe()");
+}

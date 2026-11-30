@@ -19,6 +19,9 @@ export interface ToolCall<INPUT = unknown, OUTPUT = unknown> {
   /** Approves or denies a call waiting for approval (a tainted call, or a
    * tool that always asks); undefined otherwise. */
   approve: ((approved: boolean, reason?: string) => void) | undefined;
+  /** Asks for a failed call again (the chat offers it on its latest reply);
+   * undefined otherwise. */
+  retry?: () => void;
 }
 
 /** A tool part from an AI SDK `UIMessage`. */
@@ -32,6 +35,9 @@ export interface ToolPartLike {
   errorText?: string;
   approval?: { id: string; approved?: boolean; reason?: string };
 }
+
+/** Called when the user asks for a failed call again. */
+export type OnRetry = (call: { name: string; toolCallId: string; input: unknown }) => void;
 
 /** Called when the user answers an approval request. */
 export type OnApprove = (approval: { id: string; approved: boolean; reason?: string }) => void;
@@ -86,6 +92,7 @@ export function createToolResolver(
     part: ToolPartLike,
     onAnswer?: (toolCallId: string, output: unknown) => void,
     onApprove?: OnApprove,
+    onRetry?: (call: { name: string; toolCallId: string; input: unknown }) => void,
   ): ToolCall | undefined {
     const name = toolNameOf(part);
     if (!name) return undefined;
@@ -108,6 +115,7 @@ export function createToolResolver(
         status === 'awaiting-approval' && part.approval && onApprove
           ? (approved, reason) => onApprove({ id: part.approval!.id, approved, ...(reason && { reason }) })
           : undefined,
+      retry: status === 'failed' && onRetry ? () => onRetry({ name, toolCallId, input: part.input }) : undefined,
     };
   }
 
@@ -116,8 +124,9 @@ export function createToolResolver(
     part: ToolPartLike,
     onAnswer?: (toolCallId: string, output: unknown) => void,
     onApprove?: OnApprove,
+    onRetry?: (call: { name: string; toolCallId: string; input: unknown }) => void,
   ): ToolView | undefined {
-    const call = callOf(part, onAnswer, onApprove);
+    const call = callOf(part, onAnswer, onApprove, onRetry);
     if (!call) return undefined;
     const tool = tools.get(call.name);
     // An approval shows even for hidden tools: the user must see what runs.

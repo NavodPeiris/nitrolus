@@ -2,6 +2,13 @@ export {
   createToolRegistry,
   groupParts,
   toolNameOf,
+  toolRenderers,
+  drawsState,
+  isToolStates,
+  stateOf,
+  type ToolStates,
+  type ToolDesign,
+  type ToolRenderers,
   type PartGroup,
   type ToolCall,
   type ToolPartLike,
@@ -73,6 +80,9 @@ export { useMediaQuery } from "./media.js";
 export { useComposerState, type ComposerState } from "./composer-state.js";
 export {
   useAssistant,
+  clientTools,
+  type ClientToolContext,
+  type ClientToolHandlers,
   type Assistant,
   type AssistantOptions,
   type AssistantRefusal,

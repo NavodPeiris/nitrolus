@@ -1,6 +1,6 @@
 import type { ChatStatus, UIMessage } from 'ai';
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { createToolRegistry, toolNameOf, type ToolPartLike, type ToolRenderer } from '../react/registry.js';
+import { createToolRegistry, isToolStates, stateOf, toolNameOf, type ToolDesign, type ToolPartLike } from '../react/registry.js';
 import { ChatTranscript } from '../react/transcript.js';
 import type { Assistant } from '../react/use-assistant.js';
 import { inputCollectionManifest } from '../builtins/tools.js';
@@ -245,7 +245,7 @@ export function isAwaitingReply(status: ChatStatus, messages: readonly UIMessage
 export interface AssistantThreadProps<M extends UIMessage> {
   assistant: Assistant<M, unknown>;
   /** Your own components for tools, by tool name. */
-  renderers?: Record<string, ToolRenderer<any, any>>;
+  renderers?: Record<string, ToolDesign<any, any>>;
   /** Renders the assistant's text; the built-in `Markdown` by default. */
   Markdown?: ComponentType<{ value: string }>;
   /** Beside "Thinking..." while a reply is on its way. */
@@ -303,6 +303,12 @@ export function AssistantThread<M extends UIMessage>({
     if (status === 'awaiting-approval' || tool?.execution === 'human' || tool?.ui?.kind === 'hidden') return undefined;
     // No card to show (an activity, or a card this client can't draw): only its step.
     if (!tool || !drawsCard(tool, name)) return tool?.ui?.display === 'standalone' ? 'alone' : 'grouped';
+    // A tool designed state by state shows the states it designs as cards.
+    const own = renderers?.[name];
+    if (own && isToolStates(own)) {
+      if (status !== 'done') return own[stateOf(status)] ? 'card' : 'grouped';
+      if (!own.done) return 'grouped';
+    }
     return status === 'done' && !intermediate ? 'card' : 'grouped';
   };
   /** Whether a part shows a card once done: a built-in or custom card, a
@@ -452,6 +458,11 @@ export function AssistantThread<M extends UIMessage>({
                           part={part as ToolPartLike}
                           onAnswer={(toolCallId, output) => assistant.answer({ tool, toolCallId, output })}
                           onApprove={(approval) => void assistant.chat.addToolApprovalResponse(approval as never)}
+                          onRetry={
+                            message.id === messages.at(-1)?.id && status === 'ready'
+                              ? (call) => void assistant.send('Try that again.', { toolChoice: call.name })
+                              : undefined
+                          }
                         />
                       </div>
                     );

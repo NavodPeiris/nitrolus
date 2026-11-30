@@ -119,6 +119,10 @@
       "types": "./dist/ui/index.d.ts",
       "default": "./dist/ui/index.js"
     },
+    "./ui/mount": {
+      "types": "./dist/ui/mount.d.ts",
+      "default": "./dist/ui/mount.js"
+    },
     "./ui/styles.css": "./dist/ui/styles.css"
   },
   "scripts": {
@@ -126,6 +130,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "bench": "vitest run --config bench/vitest.config.ts",
+    "bench:check": "vitest run --config bench/check.config.ts",
     "prepublishOnly": "pnpm typecheck && pnpm test && pnpm build",
     "build:kit": "node scripts/build-kit.mjs"
   },

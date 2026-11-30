@@ -1,6 +1,6 @@
 import type { UIMessage } from 'ai';
 import { Fragment, isValidElement, useMemo, type ComponentProps, type ComponentType, type ReactElement, type ReactNode } from 'react';
-import type { ToolRenderer } from '../react/registry.js';
+import type { ToolDesign } from '../react/registry.js';
 import { ChatShell, type ChatShellLayout, type ChatShellProps } from '../react/shell.js';
 import type { Assistant } from '../react/use-assistant.js';
 import { ChatEmptyState, ChatHeader, ChatOutputs, chatHeaderActions } from './chrome.js';
@@ -31,7 +31,7 @@ export interface AssistantPanelProps<M extends UIMessage, ITEM, OUT> {
    * the built-in UIs (the hook's `tools` manifest) or `renderers`. */
   conversation?: ReactNode;
   /** Your own components for tools in the default thread, by tool name. */
-  renderers?: Record<string, ToolRenderer<any, any>>;
+  renderers?: Record<string, ToolDesign<any, any>>;
   /** Renders the assistant's text in the default thread: the built-in
    * `Markdown` by default. Pass one defined outside render, e.g. to add a
    * `highlighter`. The user's own messages stay plain text. */

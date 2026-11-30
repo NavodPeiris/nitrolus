@@ -67,7 +67,10 @@ function compare(before: JsonSchema, after: JsonSchema, side: Side, tool: string
     for (const key of Object.keys(pa)) {
       const at = path ? `${path}.${key}` : key;
       if (!(key in pb)) {
-        if (side === 'reads') push('breaking', 'was removed; clients that show it will break', at);
+        // One new field of the same type in its place reads as a rename.
+        const added = Object.keys(pb).filter((other) => !(other in pa) && typeOf(pb[other]) === typeOf(pa[key]));
+        const renamed = added.length === 1 ? `was renamed to "${added[0]}"` : undefined;
+        if (side === 'reads') push('breaking', renamed ? `${renamed}; clients that show it will break` : 'was removed; clients that show it will break', at);
         else if (after.additionalProperties === false) push('breaking', 'is no longer accepted', at);
         continue;
       }

@@ -1,4 +1,5 @@
 import {
+  APICallError,
   experimental_streamLanguageModelCall as streamModelCall,
   generateId,
   parsePartialJson,
@@ -44,6 +45,10 @@ export interface TurnInput {
   onProduced?: () => void;
   /** Data parts to add once the reply is done (e.g. suggestions). */
   enrich?: (reply: { text: string }) => Promise<{ name: string; data: unknown }[]>;
+  /** A model call that fails with a retryable error (rate limit, overload,
+   * a 5xx) is tried again, up to `max` times (default 2), after the
+   * provider's `retry-after` or `initialDelayMs` (default 2 s) doubling. */
+  retries?: { max?: number; initialDelayMs?: number };
 }
 
 export interface TurnResult {
@@ -61,6 +66,43 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 const defaultModelOutput = (output: unknown): ToolResultOutput =>
   typeof output === 'string' ? { type: 'text', value: output } : { type: 'json', value: output ?? null };
 
+/** How long the provider asked us to wait, if it said and it's under a minute. */
+function retryAfterMs(error: APICallError): number | undefined {
+  const headers = error.responseHeaders ?? {};
+  const ms = Number(headers['retry-after-ms']);
+  if (Number.isFinite(ms) && ms > 0 && ms < 60_000) return ms;
+  const seconds = Number(headers['retry-after']);
+  if (Number.isFinite(seconds) && seconds > 0 && seconds < 60) return seconds * 1000;
+  const date = Date.parse(headers['retry-after'] ?? '');
+  if (Number.isFinite(date) && date - Date.now() > 0 && date - Date.now() < 60_000) return date - Date.now();
+  return undefined;
+}
+
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
+  });
+
+/** Starts a model call, trying again on errors the provider says are worth
+ * retrying, as `streamText` does. */
+async function withRetries<T>(start: () => Promise<T>, signal: AbortSignal, { max = 2, initialDelayMs = 2000 } = {}): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await start();
+    } catch (error) {
+      if (signal.aborted || attempt >= max || !APICallError.isInstance(error) || !error.isRetryable) throw error;
+      await pause(retryAfterMs(error) ?? initialDelayMs * 2 ** attempt, signal);
+      if (signal.aborted) throw error;
+    }
+  }
+}
+
+/** Provider metadata (reasoning signatures, thought signatures, item ids),
+ * as the next step's model message carries it back. */
+const withProviderOptions = <T extends object>(content: T, metadata: unknown) =>
+  metadata ? { ...content, providerOptions: metadata } : content;
+
 /**
  * The single-pass engine: one loop from the provider's parts to UI chunks.
  * Per step it makes one model call, turns each part into a chunk as it
@@ -76,7 +118,10 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
     ? { ...input.continues, parts: input.continues.parts.map((part) => ({ ...part })) }
     : { id: generateId(), role: 'assistant', parts: [] };
   const parts = message.parts as Part[];
+  /** Tool parts by call id: looked up on every streamed chunk. */
+  const toolParts = new Map<string, Part>(parts.filter((part) => part.toolCallId).map((part) => [part.toolCallId as string, part]));
   const steered: UIMessage[] = [];
+  let finishReason: string | undefined;
   let totalTokens = 0;
   let produced = false;
   const markProduced = () => {
@@ -132,14 +177,19 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
       emit({ type: 'start-step' });
       parts.push({ type: 'step-start' });
 
-      const { stream } = await streamModelCall({
-        model: input.model,
-        system: input.system,
-        messages: stepMessages,
-        tools: offered,
-        ...(choice && { toolChoice: choice }),
-        abortSignal: signal,
-      });
+      const { stream } = await withRetries(
+        () =>
+          streamModelCall({
+            model: input.model,
+            system: input.system,
+            messages: stepMessages,
+            tools: offered,
+            ...(choice && { toolChoice: choice }),
+            abortSignal: signal,
+          }),
+        signal,
+        input.retries,
+      );
 
       const assistant: Part[] = [];
       const results = new Map<string, { toolName: string; output: ToolResultOutput }>();
@@ -150,12 +200,13 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
       let toolCalls = 0;
 
       const toolPart = (toolCallId: string, toolName: string) => {
-        let part = parts.find((p) => p.toolCallId === toolCallId);
+        let part = toolParts.get(toolCallId);
         if (!part) {
           part = tools[toolName]
             ? { type: `tool-${toolName}`, toolCallId, state: 'input-streaming', input: undefined }
             : { type: 'dynamic-tool', toolName, toolCallId, state: 'input-streaming', input: undefined };
           parts.push(part);
+          toolParts.set(toolCallId, part);
         }
         return part;
       };
@@ -202,10 +253,10 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
           case 'text-start':
           case 'reasoning-start': {
             const kind = chunk.type === 'text-start' ? 'text' : 'reasoning';
-            const part: Part = { type: kind, text: '', state: 'streaming' };
+            const part: Part = { type: kind, text: '', state: 'streaming', ...(chunk.providerMetadata && { providerMetadata: chunk.providerMetadata }) };
             parts.push(part);
             open.set(`${kind}:${chunk.id}`, part);
-            emit({ type: chunk.type, id: chunk.id });
+            emit({ type: chunk.type, id: chunk.id, ...(chunk.providerMetadata && { providerMetadata: chunk.providerMetadata }) });
             break;
           }
           case 'text-delta':
@@ -213,10 +264,13 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
             const kind = chunk.type === 'text-delta' ? 'text' : 'reasoning';
             const part = open.get(`${kind}:${chunk.id}`);
             const delta: string = chunk.text ?? chunk.delta ?? '';
-            if (!part || !delta) break;
+            if (!part) break;
+            // A signature can arrive on a delta with no text (Anthropic's thinking).
+            if (chunk.providerMetadata) part.providerMetadata = chunk.providerMetadata;
+            if (!delta && !chunk.providerMetadata) break;
             part.text += delta;
-            if (kind === 'text') markProduced();
-            emit({ type: chunk.type, id: chunk.id, delta });
+            if (kind === 'text' && delta) markProduced();
+            emit({ type: chunk.type, id: chunk.id, delta, ...(chunk.providerMetadata && { providerMetadata: chunk.providerMetadata }) });
             break;
           }
           case 'text-end':
@@ -224,11 +278,12 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
             const kind = chunk.type === 'text-end' ? 'text' : 'reasoning';
             const part = open.get(`${kind}:${chunk.id}`);
             if (part) {
+              if (chunk.providerMetadata) part.providerMetadata = chunk.providerMetadata;
               part.state = 'done';
               open.delete(`${kind}:${chunk.id}`);
-              assistant.push({ type: kind, text: part.text });
+              assistant.push(withProviderOptions({ type: kind, text: part.text }, part.providerMetadata));
             }
-            emit({ type: chunk.type, id: chunk.id });
+            emit({ type: chunk.type, id: chunk.id, ...(chunk.providerMetadata && { providerMetadata: chunk.providerMetadata }) });
             break;
           }
           case 'tool-input-start': {
@@ -239,11 +294,12 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
             break;
           }
           case 'tool-input-delta': {
-            const part = parts.find((p) => p.toolCallId === chunk.id);
+            const part = toolParts.get(chunk.id);
             if (!part) break;
-            const json = (inputs.get(chunk.id) ?? '') + chunk.delta;
-            inputs.set(chunk.id, json);
-            part.input = (await parsePartialJson(json)).value;
+            // Kept as text: parsing the whole input on every delta grows with
+            // the square of its length. It's parsed once, when the call is
+            // complete (or the turn stops before that).
+            inputs.set(chunk.id, (inputs.get(chunk.id) ?? '') + chunk.delta);
             emit({ type: 'tool-input-delta', toolCallId: chunk.id, inputTextDelta: chunk.delta });
             const name = part.type === 'dynamic-tool' ? part.toolName : part.type.slice(5);
             await tools[name]?.onInputDelta?.({ inputTextDelta: chunk.delta, ...(execOptions(chunk.id, stepMessages) as object) } as never);
@@ -254,7 +310,9 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
             toolCalls++;
             markProduced();
             const part = toolPart(toolCallId, toolName);
-            assistant.push({ type: 'tool-call', toolCallId, toolName, input: chunk.input });
+            inputs.delete(toolCallId);
+            if (chunk.providerMetadata) part.callProviderMetadata = chunk.providerMetadata;
+            assistant.push(withProviderOptions({ type: 'tool-call', toolCallId, toolName, input: chunk.input }, chunk.providerMetadata));
             if (chunk.invalid) {
               const text = errorText(chunk.error);
               Object.assign(part, { state: 'output-error', input: chunk.input, errorText: text });
@@ -263,7 +321,13 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
               break;
             }
             Object.assign(part, { state: 'input-available', input: chunk.input });
-            emit({ type: 'tool-input-available', toolCallId, toolName, input: chunk.input });
+            emit({
+              type: 'tool-input-available',
+              toolCallId,
+              toolName,
+              input: chunk.input,
+              ...(chunk.providerMetadata && { providerMetadata: chunk.providerMetadata }),
+            });
             const tool = tools[toolName] as Tool | undefined;
             await tool?.onInputAvailable?.({ input: chunk.input, ...(execOptions(toolCallId, stepMessages) as object) } as never);
             const approval = tool?.needsApproval;
@@ -289,6 +353,7 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
           }
           case 'model-call-end':
             totalTokens += chunk.usage?.totalTokens ?? 0;
+            finishReason = chunk.finishReason;
             break;
           case 'error':
             throw chunk.error;
@@ -297,6 +362,11 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
         }
       }
 
+      // Inputs the turn stopped in the middle of: what was written so far.
+      for (const [toolCallId, json] of inputs) {
+        const part = toolParts.get(toolCallId);
+        if (part && part.state === 'input-streaming') part.input = (await parsePartialJson(json)).value;
+      }
       await Promise.all(running);
       emit({ type: 'finish-step' });
       if (signal.aborted) break;
@@ -333,7 +403,7 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
         emit({ type: `data-${name}`, data } as UIMessageChunk);
       }
     }
-    emit({ type: 'finish' });
+    emit({ type: 'finish', ...(finishReason && !signal.aborted && { finishReason }) } as UIMessageChunk);
     return { message, steered, totalTokens, aborted: signal.aborted };
   } catch (error) {
     if (signal.aborted) {

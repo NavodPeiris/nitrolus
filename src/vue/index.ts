@@ -1,5 +1,6 @@
 import type { UIMessage } from 'ai';
-import { defineComponent, h, onScopeDispose, shallowRef, type Component, type PropType } from 'vue';
+import { defineComponent, h, onBeforeUnmount, onMounted, onScopeDispose, shallowRef, watch, type Component, type PropType } from 'vue';
+import type { MountAssistantProps, MountedAssistant } from '../ui/mount.js';
 import { subscribeToChat, type ChatSnapshot, type SharedChat } from '../client/chat-store.js';
 import { createToolResolver, type OnApprove, type ToolCall, type ToolPartLike } from '../client/resolver.js';
 import type { Manifest } from '../core/manifest.js';
@@ -81,3 +82,52 @@ export function useSharedChat<UI_MESSAGE extends UIMessage>(chat: SharedChat<UI_
   onScopeDispose(unsubscribe);
   return state;
 }
+
+/**
+ * The built-in assistant UI (`nitrolus/ui`'s panel, or its sheet with
+ * `sheet`) as a Vue component. React runs inside it and loads only when it
+ * mounts. Import `nitrolus/ui/styles.css` too.
+ *
+ * ```vue
+ * <NitrolusAssistant ref="chat" :options="{ api: '/api/chat', tools: manifest }"
+ *   :panel="{ brand: 'Tutor', empty: { title: 'Ask me anything' } }" />
+ * <button @click="chat.send('Explain joins')">Explain</button>
+ * ```
+ */
+export const NitrolusAssistant = defineComponent({
+  name: 'NitrolusAssistant',
+  props: {
+    options: { type: Object as PropType<MountAssistantProps['options']>, required: true },
+    panel: { type: Object as PropType<MountAssistantProps['panel']>, required: true },
+    sheet: { type: Boolean, default: false },
+  },
+  emits: ['assistant'],
+  setup(props, { emit, expose }) {
+    const element = shallowRef<HTMLElement>();
+    let mounted: MountedAssistant | undefined;
+    let gone = false;
+    const current = (): MountAssistantProps => ({
+      options: props.options,
+      panel: props.panel,
+      sheet: props.sheet,
+      onAssistant: (assistant) => emit('assistant', assistant),
+    });
+    onMounted(async () => {
+      const { mountAssistant } = await import('../ui/mount.js');
+      if (!gone && element.value) mounted = mountAssistant(element.value, current());
+    });
+    watch(
+      () => [props.options, props.panel, props.sheet],
+      () => mounted?.update(current()),
+    );
+    onBeforeUnmount(() => {
+      gone = true;
+      mounted?.unmount();
+    });
+    expose({
+      send: (text: string, toolChoice?: string) => mounted?.send(text, toolChoice) ?? Promise.resolve(false),
+      newChat: () => mounted?.newChat(),
+    });
+    return () => h('div', { ref: element, class: 'nl-mount' });
+  },
+});

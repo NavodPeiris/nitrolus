@@ -26,6 +26,8 @@ export interface ManifestTool {
   outcome?: 'execution';
   annotations?: ToolAnnotations;
   taintPolicy?: TaintPolicy;
+  /** The tool asks the user first: `always`, or `sometimes` (by a rule). */
+  approval?: 'always' | 'sometimes';
   /** With prefetch: the paths it starts on (for `nitrolus check`). */
   prefetch?: { when: readonly string[] };
   /** Card actions: each one's input and result schemas. */
@@ -79,6 +81,7 @@ export function createManifest(
       ...(tool.outcome && { outcome: tool.outcome }),
       ...(tool.annotations && { annotations: tool.annotations }),
       taintPolicy: taintPolicyOf(tool),
+      ...('approval' in tool && tool.approval && { approval: typeof tool.approval === 'function' ? ('sometimes' as const) : ('always' as const) }),
       ...('prefetch' in tool && tool.prefetch && { prefetch: { when: tool.prefetch.when } }),
       ...('actions' in tool && tool.actions && {
         actions: Object.fromEntries(

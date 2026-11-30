@@ -23,12 +23,12 @@ export interface LiveRun {
   subscribe(write: Subscriber['write'], close: Subscriber['close']): (() => void) | undefined;
 }
 
-/** Live runs by thread: one at a time per thread. Memory is per process;
- * implement it on Redis or similar to follow runs across servers. */
+/** Live runs by thread: one at a time per thread. `memoryRunHub` is per
+ * process; `redisRunHub` follows runs across servers. */
 export interface RunHub {
   /** Starts a run, or returns undefined when one is already live. */
-  start(threadId: string): LiveRun | undefined;
-  active(threadId: string): LiveRun | undefined;
+  start(threadId: string): LiveRun | undefined | Promise<LiveRun | undefined>;
+  active(threadId: string): LiveRun | undefined | Promise<LiveRun | undefined>;
   /** Follows every run on a thread, now (from its start) and later, until
    * unsubscribed. */
   watch(threadId: string, write: Subscriber['write']): (() => void) | undefined;

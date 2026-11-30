@@ -1,7 +1,7 @@
 import type { Manifest } from '../core/manifest.js';
 import { jsonSchemaToTs } from './json-schema-to-ts.js';
 
-const pascal = (name: string) =>
+export const pascal = (name: string) =>
   name
     .split(/[^A-Za-z0-9]+/)
     .filter(Boolean)

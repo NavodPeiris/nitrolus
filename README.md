@@ -14,22 +14,23 @@ pnpm add nitrolus ai zod
 | Entry point                                         | For                                                                                                |
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `nitrolus`                                          | Tool contracts, sealed fields, the manifest, context                                               |
-| `nitrolus/server`                                   | `createChat`, stores (memory, Postgres), allowances, attachments, workflows, AG-UI, realtime       |
+| `nitrolus/server`                                   | `createChat`, stores (memory, Postgres, Redis), allowances, attachments, the recorder and replays, long-chat compaction, workflows, AG-UI, realtime |
 | `nitrolus/artifacts`, `nitrolus/artifacts/react`    | Generated HTML pages: validation, sandboxed viewing, revisions, templates                          |
 | `nitrolus/openui`, `/openui/react`, `/openui/build` | OpenUI Lang as the artifact format: prompt, checks, stored pages, native rendering, runtime build  |
 | `nitrolus/retrieval`                                | Chunking, embeddings, pgvector, indexing and hybrid search                                         |
 | `nitrolus/memory`                                   | Working memory per user, with a `remember` tool                                                    |
 | `nitrolus/judge`                                    | Rubric grading, decisions, classifiers, guardrails, answer grading                                 |
-| `nitrolus/agents`                                   | Agent configs with prompt templates, picked per page, with admin routes                            |
+| `nitrolus/agents`                                   | Agent configs with prompt templates, picked per page, with admin routes; helper agents as tools    |
 | `nitrolus/compress`                                 | Compressing tool results for the model, with retrieval of the originals                            |
 | `nitrolus/engine`                                   | Model middlewares: record/replay/fork, fail-fast tool calls, prompt cache, routing, tracing, evals |
 | `nitrolus/builtins`                                 | Ready-made tools and the built-in UIs' schemas (server-safe, no React)                             |
-| `nitrolus/client`                                   | Framework-free: tool views, the chat transport, actions, uploads                                   |
+| `nitrolus/client`                                   | Framework-free: tool views, the chat transport, actions, uploads, sample data from schemas         |
 | `nitrolus/react`                                    | The generic chat shell, typed tool registry, fast chat store, your own components as generative UI |
-| `nitrolus/vue`, `nitrolus/svelte`                   | The tool part component and chat store for Vue; the chat store for Svelte                          |
-| `nitrolus/ui`                                       | Built-in tool UIs, plus `nitrolus/ui/styles.css`                                                   |
+| `nitrolus/vue`, `nitrolus/svelte`                   | The tool part component and chat store for Vue; the chat store for Svelte; the built-in panel mounted in either |
+| `nitrolus/ui`                                       | The assistant panel and sheet, built-in tool UIs, the inspector, previews of every state, plus `nitrolus/ui/styles.css` |
+| `nitrolus/ui/mount`                                 | The built-in panel in any page, without writing React (React runs inside)                          |
 | `nitrolus/query`                                    | Data refresh after tools run (TanStack Query)                                                      |
-| `nitrolus/codegen`, `nitrolus` CLI                  | Client types from the manifest, component catalogs, compatibility checks, tape diffs               |
+| `nitrolus/codegen`, `nitrolus` CLI                  | Client types and samples from the manifest, card scaffolds, screen and compatibility checks, evals over recordings, AI SDK migration |
 
 ## Why
 
@@ -157,8 +158,10 @@ with Mastra, CopilotKit, the AI SDK and TanStack AI next to it: each took 5.5 to
 6 times the code ([`examples/tutor/COMPARISON.md`](examples/tutor/COMPARISON.md)).
 
 **`AssistantInspector`** is a developer panel for one assistant: its state,
-each message's parts, every request with its body and status, and what the
-page sends. Render it in development only.
+each message's parts, every request with its body and status, each turn's
+timeline (model and tool calls on one axis, time to first token, tokens,
+cache reuse and cost, with `createChat({ trace: true })`), the chat's
+recordings, and what the page sends. Render it in development only.
 
 `useAssistant` options, all optional but `api`:
 
@@ -173,6 +176,7 @@ page sends. Render it in development only.
 | `initial: { messages, title, chatId }` | Start from a conversation; a `chatId` alone loads it from the server |
 | `persist: false` | Start fresh on every mount |
 | `allowed` | Whether the user may send (e.g. their plan); `onRefused` says why a send didn't go out |
+| `clientTools` | Handlers for tools that run in the browser (`execution: 'client'`), by name: `clientTools<ToolTypes>({ 'open-size-guide': ({ productId }) => ui.open(productId) })`. The result goes back to the server, which checks it like an answer, and the turn continues; a handler that throws fails the call and the model hears why |
 | `commands` | The `/` commands (by default each tool's `command`: its `hint` beside the name, and an icon and colour that fit, or its own `icon` and `tone`); `prefill(text, toolChoice)` picks one by name |
 | `mentions` | What `@` can add to a message (`{ id, title, source }`), or `'server'` to load it from `createChat's` `mentions.list` for the page, so it's defined once. Picked items show as chips on the message and go to the server on `metadata.mentions` |
 | `attachments: { policy, upload, fileUrl, toolChoice }` | Check, read and upload files before the turn goes out, and show sent ones. `chatAttachments(api)` sets `upload` and `fileUrl` for a `createChat` endpoint with `attachments` on. Without `attachments`, the panel has no attach button |
@@ -340,8 +344,10 @@ const manifest = createManifest([quiz /* , ... */]);
 
 **What each field does:**
 
-- **No `execute`:** a tool without `execute` is a **human** tool, which the user answers in the chat.
+- **No `execute`:** a tool without `execute` is a **human** tool, which the user answers in the chat. With `execution: 'client'` it runs in the browser instead (`useAssistant({ clientTools })`): opening a panel, scrolling to an item, reading the page.
+- **`approval`:** ask the user first: `true` always, or a rule over the input and the tool's context, `approval: (input, ctx) => ctx.price(input) > 500`. The call waits in `awaiting-approval`; the server accepts only the approval it issued.
 - **`sealed(...)` fields:** they are stored, but removed from what the model sees, from what is streamed to the browser, from history, and from the generated client types.
+- **Sealed tickets:** `sealed(z.string(), { ticket: true })` gives the model a ticket (`sealed:...`) in the value's place. A tool whose input field is also `sealed(z.string(), { ticket: true })` gets the real value, swapped in on the server, and only for tickets from the same conversation; a made-up ticket fails the call. A card number found by one tool can be charged by another without the model or the browser seeing it. Set `createChat({ sealKey })` so tickets stay the same across restarts (and the prompt cache holds).
 - **`actions`:** each one is typed from its own input schema. The client calls one with `toolActions<ToolTypes>({ api })('quiz', 'grade', { threadId, toolCallId, input })`.
 - **`byRef`:** for large outputs, `byRef: { summary: (o) => \`${o.rows.length} rows\` }`gives the model only a summary and a ref.`createChat`adds an`inspect` tool so the model can read paths, list pages or stretches of text, while the client still gets everything.
 - **Input schemas sent to the model:** Nitrolus trims `$schema`, generic safe-integer bounds, and the UUID regex to reduce prompt tokens. Explicit constraints (for example `.min(1)`) stay in the model-facing schema, and the original Zod validator still checks tool inputs.
@@ -386,6 +392,7 @@ The model writes a short JavaScript program that calls tools (`run-code`), run i
 - **What runs where** (`route`): server tools are called from code. Questions, approvals, client tools, page-specific tools, tools whose tainted calls need approval, and tools with a card stay direct, so a chart or a plan still renders. A `lookup` card tool or a tool with a `/` command is both.
 - **The chat sees every call.** A program's calls stream as preliminary results and show as steps in the steps line (`ui.innerCalls`), and they are stored with the reply. Sealed fields never reach the program.
 - **Use it with a capable model.** Small models write weaker programs than tool calls; turn it on per chat where it pays.
+- **It pays where calls chain and results needn't reach the model.** `run-code`'s description costs input tokens on every call. In the tutor example (21 tools, most of them shown as cards, so they stay direct), code mode moved only 3 tools into programs and cost about 35% more input tokens and an extra model call, measured on real DeepSeek turns. Prompts that name a tool which now runs only in code make the model call it directly anyway. It suits agents with many lookups that never show a card, or turns that chain several of them.
 
 ### Many tools: discovery that keeps the cache
 
@@ -421,7 +428,8 @@ Approvals work the way questions do. The call stops in `awaiting-approval`,
 and the registry shows `ToolApproval` (from `nitrolus/ui`). The user's answer
 goes back through `onApprove`, which is `addToolApprovalResponse` with
 `useChat`. The server accepts it only for the approval id it issued. A tool
-can also always ask, through the AI SDK's `needsApproval`.
+can also ask whatever the taint, with its `approval` rule (`true`, or a
+function of the input and the tool's context).
 
 ### Speculative prefetch
 
@@ -449,7 +457,7 @@ reports the hit rate and the time saved.
 - **Others can follow a live reply.** `GET /stream?threadId=` replays what was streamed so far and then follows live. Each chunk is encoded once and written to every follower. This serves another tab, a dropped client resuming (`useChat({ resume: true })`) or an observer. `threadEvents(api, threadId)` from `nitrolus/client` follows every reply on the thread.
 - **Shared threads.** `access: (user, thread) => 'participant' | 'observer' | null` lets others in. Participants write, answer and approve; observers only read. Sealed fields stay sealed for everyone. This needs a `ThreadStore` with `find` (memory and Postgres have it).
 - **Disconnects.** `onDisconnect: 'continue'` keeps a reply running after the sender disconnects, so it can resume.
-- **Several servers.** The run hub is in memory per process by default. Implement `RunHub` on Redis or similar to follow replies across servers.
+- **Several servers.** The run hub is in memory per process by default. `live: redisRunHub(ioredisPort(redis))` follows replies across servers: one reply at a time per thread whichever server gets the message, and any server can follow, stop or steer it. A crashed server's lock expires (`lockMs`).
 - **Saves never overwrite each other.** A save based on a stale copy is refused (`ThreadConflictError`), and a turn puts its messages on top of the newer thread.
 
 ### Engine: `ai-sdk` or `single-pass`
@@ -458,6 +466,16 @@ reports the hit rate and the time saved.
 one model call, and its parts become UI chunks in one pass. Tools start as
 soon as their input is complete, and the stored message is built along the
 way. Approvals, answers and steering messages are read at step boundaries.
+
+Like `streamText`, it keeps each part's provider metadata (Anthropic's
+thinking signatures, Gemini's thought signatures, OpenAI's reasoning ids) on
+the stored parts and sends it back on the next step and the next turn, and
+it tries a model call again on a retryable error (rate limit, overload, a
+5xx) after the provider's `retry-after` (`maxRetries`, default 2, on both
+engines). A tool's input is kept as text while it streams and parsed once,
+when the call is complete: a 1,600-field input took 17 ms of server work
+against about 620 ms through `streamText`, which parses the whole input on
+every delta.
 
 Both engines pass the same test suite. On 20,000 streamed chunks the
 single-pass engine took about 73 ms against about 355 ms through `streamText`
@@ -486,6 +504,8 @@ const page = defineContext({
 | `memoryAttachmentStore()`, `AttachmentStore`                                                            | Attachments are stored under the hash of their bytes. Uploads are checked by type, size and first bytes. The model gets a signed URL or the bytes; the thread keeps only the reference |
 | `defineWorkflow`, `workflowRunner(store)`, `postgresRunStore`                                           | Long tasks in steps. Step results are stored, so after a restart finished steps don't run again. Steps can retry, and a run can `waitFor` a person                                     |
 | `threadPolicies`, `verifiedHumanTools`, `Meter`, `pickFields`, `renderPromptTemplate`, `firstStepTools` | The lower-level pieces `createChat` is built from, for custom endpoints                                                                                                                |
+| `redisThreadStore(port)`, `redisRunHub(port)`                                                           | Threads in Redis (versioned saves, a continuation taken once, optional `ttlSeconds`) and live replies across servers. `ioredisPort(client)` or `nodeRedisPort(client, subscriber)` adapt the client; `memoryRedisPort()` is one in memory for tests |
+| `drizzleQuery(db)`                                                                                      | Run the Postgres stores on Drizzle (node-postgres, PGlite or postgres.js underneath)                                                                                                   |
 | `toAgUiEvents`, `agUiResponse`                                                                          | Serve a run over the AG-UI protocol, for AG-UI clients such as CopilotKit                                                                                                              |
 | `realtimeTools(tools, context)`                                                                         | The same server tools for a realtime voice session. Input is checked, and sealed fields stay out of what is spoken                                                                     |
 
@@ -697,6 +717,62 @@ app.use(
 - **`guards`:** refuse a message before any work, with HTTP 422.
 - **`enrich`:** add data parts once the reply is done, such as suggestions or a mood, stored with the reply.
 
+### Helper agents
+
+```ts
+import { helperAgent } from "nitrolus/agents";
+
+const returns = helperAgent({
+  name: "returns-specialist",
+  description: "Checks whether an order can be returned.",
+  model: openai("gpt-5-mini"),
+  system: "You check return eligibility. Report what you found in two sentences.",
+  tools: [orderLookup, returnPolicy],
+});
+createChat({ tools: [returns, ...], ... });
+```
+
+The main agent hands a job to a specialist as a tool call and stays the
+voice the user talks to: the helper runs with its own instructions, model
+and tools, its calls show as steps in the chat while it works, and the main
+agent reads its answer. Its tools get the main turn's tool context (and its
+permission checks). Stopping the main reply stops the helper.
+
+### Long chats
+
+`createChat({ compact: true })` condenses a long thread instead of cutting
+it off. Once the history the model reads passes `maxTokens` (24,000 by
+default), the messages before the last `keep` (6) become a summary, written
+by the chat's model or a cheaper `model`, or by your own `summarize`. The
+summary is stored on the thread; the screen still shows every message. The
+model then reads the summary and the recent messages, which stay the same
+until the next compaction, so the prompt cache keeps matching.
+
+### Recorder: replay, rewind and keep as a check
+
+```ts
+createChat({
+  ...,
+  recorder: { store: postgresRecordingStore(pool), sample: 1, access: (user) => user.isStaff },
+  trace: process.env.NODE_ENV !== "production", // timelines in AssistantInspector
+  pricing: { input: 0.3, cachedInput: 0.03, output: 1.2 }, // $ per million tokens
+});
+```
+
+- **Every turn is kept** (or a `sample`): its messages, a tape of every model and tool call, and its timeline, tokens, cache use and cost. `redact` takes out what shouldn't be kept. `chat.report(threadId)` labels a thread's latest turn `reported`, from your own "report a problem" endpoint.
+- **Developers read them** at `GET /recordings?threadId=` (or `?label=reported`, `?since=`), allowed by `access`. `AssistantInspector`'s Trace tab lists the open chat's recordings and saves one as a check.
+- **Replay** with `rerun(recording)`: the recorded replies stand in for the model (free, the same every time), with your tools' current code if you pass `tools`. Pass `model` and `system` to try a fix, and `forkAt` to replay up to the step that went wrong and go live from there. It returns what the run did and how it differs (`diff`).
+- **Keep it as a check:** an eval file is a recording plus what it must do (`expect: { calls, neverCalls, says, neverSays, atMostSteps, atMostTokens }`). `nitrolus eval` runs a folder of them; without `expect`, a case reports whether the run changed.
+
+```sh
+nitrolus recordings --url https://app.example.com/api/chat/recordings --since 7d \
+  --header "Authorization: Bearer $TOKEN" --out evals/last-week
+nitrolus eval evals/last-week --config fix.mjs           # try a fix on last week's real conversations
+nitrolus eval evals --out report.json --baseline main.json --max-drop 0.05   # CI: block a worse release
+```
+
+`fix.mjs`'s default export sets `{ model, system, tools, checks }` for the run, or is a function of each recording that returns them.
+
 ## Engine (`nitrolus/engine`)
 
 AI SDK model middlewares and wrappers. Use them with `wrapLanguageModel`.
@@ -755,14 +831,14 @@ Calls waiting for approval show `Approval` (`ToolApproval` from `nitrolus/ui`); 
 - **Shared core:** `createToolResolver(manifest)` from `nitrolus/client` says how each part shows (`custom`, `builtin` with props, `activity` with its label, `approval`, `fallback` or `hidden`). The React registry is built on it.
 - **Vue:** `nitrolus/vue` has `createToolPart(manifest, { components, builtins })` and `useSharedChat(chat)`.
 - **Svelte:** `nitrolus/svelte` has `chatStore(chat)`, a Svelte store, plus the resolver.
-- **Built-in UIs:** the built-in components are React.
+- **Built-in UIs:** the built-in components are React. Any app gets the whole panel with `mountAssistant(element, { options, panel })` from `nitrolus/ui/mount`; Vue has it as `<NitrolusAssistant :options :panel />` (with `send` exposed) and Svelte as `<div use:assistant={props} />`. React runs inside and loads only when it mounts.
 
 **Long threads:** `SharedChat` (from `nitrolus/client`) and `useSharedChat` keep
 the chat in a store that copies only the parts that changed. The AI SDK's
 React state deep-clones the message on every chunk. Streaming 2,000 deltas
-after a 300 KB tool output took 2,751 ms that way, and 11 ms here (one run,
-Node, jsdom). Unchanged parts keep their identity, so memoized part
-components don't re-render.
+after a 300 KB tool output took 2,836 ms that way, and 5 ms here (`pnpm
+bench`, one run, Node). Unchanged parts keep their identity, so memoized
+part components don't re-render.
 
 ## Chat UI and theming (`nitrolus/ui`)
 
@@ -863,6 +939,29 @@ const studyPlan = defineTool({ ..., output: planSchema, ui: builtinUi('plan') })
 const show = showTool({ name: 'show', components: ['chart', 'data-table', 'citations'] });
 ```
 
+### Designing a tool's card, state by state
+
+A call goes through up to seven states: filling in, waiting for an OK,
+waiting for an answer, working, done, didn't work, declined. Design only the
+ones that make the tool special; the rest are built in (a status line while
+it fills in and runs, the approval prompt, the error with Try again, a line
+when it's declined):
+
+```tsx
+const renderers = toolRenderers<ToolTypes>({
+  "add-to-cart": {
+    approval: ({ call }) => <ConfirmOrder input={call.input} onAnswer={call.approve} />,
+    done: ({ call }) => <CartLine item={call.output!.addedItem} />,
+  },
+});
+<AssistantPanel assistant={assistant} renderers={renderers} />;
+```
+
+- **Every state at once:** `<ToolPreview tools={manifest} tool="add-to-cart" renderers={renderers} />` shows a card in each state with sample data made from its schemas (`sample` overrides it), and `<ToolGallery>` every tool. Put them on a dev route or in a story: designers check cards without the model or the server.
+- **A starting point:** `nitrolus scaffold add-to-cart --manifest <url> --out src/cards` writes a typed card with the states that tool needs.
+- **Test data:** `nitrolus generate ... --samples src/ai/samples.ts` writes typed sample input and output for every tool; `sampleToolPart(tool, status)` makes a part in any state.
+- **Try again:** in `AssistantPanel`, a failed call in the latest reply offers it (`call.retry`), which asks for the tool again.
+
 ### Your own components
 
 Tag the components the model may render, and generate a catalog of their props:
@@ -887,6 +986,17 @@ Callbacks, React nodes and refs are left out of the schema, because the model ca
 
 ### Checking changes
 
+`nitrolus check --after <manifest> --client src/ai/nitrolus.gen.ts --src src`
+checks the screen against the server before a release: whether the generated
+module is current (a field the server removed or renamed is listed with the
+lines that still use it) and whether every `card` tool has a renderer, with
+the `scaffold` command that makes one. It exits 1 when something breaks:
+
+```
+BREAKING  add-to-cart output.quantity: was renamed to "count"; clients that show it will break. 2 place(s) still use "quantity": src/cards/Cart.tsx:14, src/cards/Cart.tsx:31
+BREAKING  track-order ui: is a card tool with no screen piece yet. Run "nitrolus scaffold track-order" to create one
+```
+
 `nitrolus check --before old-manifest.json --after new-manifest.json` lists
 changes that would break clients built for the old manifest. It exits 1 on
 a breaking change, so it can run in CI. Breaking changes include:
@@ -904,23 +1014,61 @@ a breaking change, so it can run in CI. Breaking changes include:
 - **Accessibility:** every built-in is checked with axe-core in the tests. Real screen-reader testing is still worth doing in your app.
 - **Prop names:** props follow [assistant-ui's tool-ui](https://github.com/assistant-ui/tool-ui) field names where they overlap.
 
+## Moving from the AI SDK
+
+`nitrolus migrate src` shows how it would rewrite the AI SDK's
+`tool({ ... })` definitions as `defineTool`s, and `--write` does it. It gives
+each tool its name, renames `inputSchema`, `outputSchema` and
+`needsApproval`, maps `abortSignal` to `signal`, and fixes the imports. It
+lists what it left for you to check, such as a tool without `execute` (a
+question or a browser tool now) or tools kept in an object (`createChat`
+takes an array).
+
 ## Status
 
-Version 0.5. 354 tests pass, including the server tests run again on the
-single-pass engine. They include end-to-end turns on mock models, Postgres
-and pgvector (PGlite), a Node HTTP server, React and Vue in jsdom, and
-axe-core checks.
+Version 0.5, not yet published. 847 tests pass, and the 93 server tests
+pass again with `NITROLUS_TEST_ENGINE=single-pass`. They include end-to-end
+turns on mock models, Postgres and pgvector (PGlite), a Node HTTP server,
+React and Vue in jsdom, and axe-core checks. Real models were tried by hand
+(the tutor example on DeepSeek through OpenRouter), not in the test suite;
+the single-pass engine's provider metadata and retries are tested with mock
+models only.
 
 **Not built:**
 
-- **Built-in UIs for Vue and Svelte:** the built-in components are React only.
-- **A Redis run hub:** live replies are followed per process.
+- **Native Vue and Svelte built-in UIs:** Vue and Svelte mount the React panel (`NitrolusAssistant`, `use:assistant`); there are no Vue or Svelte versions of the components.
+- **Rewinding inside the inspector:** forking a recording at a step is `rerun(recording, { model, forkAt })` in code; the inspector lists and saves recordings but doesn't replay them.
+- **Resuming in `useAssistant`:** after a reload, `useChat({ resume: true })` with `chatTransport` follows a reply that is still streaming (with `onDisconnect: 'continue'` on the server); `useAssistant` loads the saved conversation but doesn't follow a reply in progress.
+- **assistant-ui and MCP:** there is no assistant-ui runtime adapter (only the card props share tool-ui's names) and no MCP client or server.
+- **The single-pass engine as the default:** `engine: 'ai-sdk'` is still the default.
+- **A Redis test against a real server:** the Redis hub and store are tested against `memoryRedisPort`, which emulates their scripts rather than running the Lua.
+
+### Speed checks
+
+`pnpm bench` measures the numbers behind the comparison with the AI SDK, in
+one process, against the AI SDK path. `pnpm bench:check` fails when a metric
+is more than 5% slower than `bench/baseline.json` (make it on the machine
+that checks, with `NITROLUS_BENCH_UPDATE=1 pnpm bench`). The client figures
+for the AI SDK path use a stand-in that copies the message on every update
+the way `@ai-sdk/react`'s state does; the server figures run the AI SDK's own
+`streamText`, against nitrolus's single-pass engine. One run on a Windows
+desktop, Node 26:
+
+| | nitrolus | AI SDK path |
+| --- | ---: | ---: |
+| Server work per streamed word | 3.7 µs | 15.9 µs |
+| Client work for one long answer after a 300 KB tool result | 5 ms | 2,836 ms |
+| Client work while a 400-field form fills in | 47 ms | 437 ms |
+| Stopping the model after the user leaves | 0.04 ms | |
+| Data sent with the 20th message | 0.1 KB | 20 KB |
+| Server work while a 1,600-field tool input streams (`bench/engine.bench-test.ts`) | 17 ms | 617 ms |
 
 ## Development
 
 ```sh
 pnpm install
 pnpm test        # vitest
+pnpm bench       # speed checks (bench:check gates on bench/baseline.json)
 pnpm typecheck
 pnpm build       # dist/
 ```

@@ -3,6 +3,7 @@ export {
   groupParts,
   toolNameOf,
   type OnApprove,
+  type OnRetry,
   type PartGroup,
   type ToolCall,
   type ToolPartLike,
@@ -49,3 +50,4 @@ export {
 } from './chat-state.js';
 export { getChatReadables, removeChatReadable, setChatReadable, type ChatReadable } from './readables.js';
 export { chatTitle, readSuggestions, type ChatSuggestion } from './suggestions.js';
+export { manifestSamples, sampleFromSchema, sampleOf, sampleToolPart, statesOf } from './samples.js';

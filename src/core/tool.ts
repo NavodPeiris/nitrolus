@@ -220,6 +220,12 @@ export interface ToolDefinition<INPUT, OUTPUT, CONTEXT, ACTIONS = Record<string,
    * output, minus sealed fields. Defaults to the output as JSON without its
    * sealed fields; a `toModel` gets them and decides itself. */
   toModel?: (output: NoInfer<OUTPUT>) => string;
+  /** Ask the user before running: `true` always, or a rule over the input
+   * and the tool's context, e.g. only for big orders:
+   * `approval: (input, ctx) => ctx.price(input) > 500`. The call waits in
+   * `awaiting-approval` and the server accepts only the approval it issued.
+   * A tainted call of an `approve` tool asks whatever the rule says. */
+  approval?: boolean | ((input: NoInfer<INPUT>, context: NoInfer<CONTEXT>) => boolean | Promise<boolean>);
   /** Store the output by reference: the model gets a short `summary` and a
    * ref, and reads more with the `inspect` tool, which `createChat` adds.
    * For large outputs (result sets, documents) that would fill the context.
@@ -250,6 +256,8 @@ export function defineTool<INPUT, OUTPUT, CONTEXT = unknown, ACTIONS = {}>(
     definition.execution ?? (definition.execute ? 'server' : 'human');
   if (execution === 'server' && !definition.execute)
     throw new Error(`Tool "${definition.name}" runs on the server but has no execute`);
+  if (definition.approval && execution !== 'server')
+    throw new Error(`Tool "${definition.name}" asks for approval, so it must run on the server`);
   if (execution !== 'server' && definition.execute)
     throw new Error(`Tool "${definition.name}" is a ${execution} tool and must not have execute`);
   if (definition.prefetch && !(definition.annotations?.readOnly && definition.annotations?.idempotent))
@@ -260,7 +268,7 @@ export function defineTool<INPUT, OUTPUT, CONTEXT = unknown, ACTIONS = {}>(
     execution,
     bind(context) {
       const { execute, output } = definition;
-      const { byRef } = definition;
+      const { byRef, approval } = definition;
       const early = definition.prefetch && prefetcher(definition.name, definition.prefetch, context);
       const toModel =
         definition.toModel ??
@@ -286,6 +294,9 @@ export function defineTool<INPUT, OUTPUT, CONTEXT = unknown, ACTIONS = {}>(
             }),
         }),
         ...(early && { onInputStart: early.onInputStart, onInputDelta: early.onInputDelta }),
+        ...(approval !== undefined && {
+          needsApproval: typeof approval === 'function' ? (input: INPUT) => approval(input, context) : approval,
+        }),
         ...(byRef
           ? {
               toModelOutput: ({ toolCallId, output }: { toolCallId: string; output: OUTPUT }) => ({

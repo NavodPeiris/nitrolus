@@ -262,3 +262,4 @@ export function agentAdminHandler(registry: AgentRegistry, { authorize }: { auth
     }
   };
 }
+export { helperAgent, type HelperOptions, type HelperOutput } from './helper.js';

@@ -123,6 +123,7 @@ export {
 export { AssistantAvatar, AssistantThread, isAwaitingReply, type AssistantThreadProps } from './thread.js';
 export { Markdown, type CodeHighlighter, type MarkdownComponents, type MarkdownProps } from './markdown.js';
 export { AssistantInspector } from './inspector.js';
+export { ToolGallery, ToolPreview, type ToolPreviewProps } from './preview.js';
 export {
   MentionChip,
   MessageComposer,

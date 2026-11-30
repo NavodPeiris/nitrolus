@@ -102,3 +102,109 @@ it('loads a resumed or picked conversation from the server', async () => {
   await waitFor(() => expect(fresh.result.current.messages.map((m) => m.id)).toEqual(['m1', 'm2']));
   expect(fresh.result.current.chatId).toBe('old');
 });
+
+/** A model whose first step calls `tool` with `input`, then says `reply`. */
+const callsThenSays = (tool: string, input: object, reply: string) => {
+  let calls = 0;
+  return new MockLanguageModelV4({
+    doStream: async () => {
+      const first = calls++ === 0;
+      const parts = first
+        ? [
+            { type: 'stream-start', warnings: [] },
+            { type: 'tool-call', toolCallId: 'c1', toolName: tool, input: JSON.stringify(input) },
+            { type: 'finish', finishReason: { unified: 'tool-calls', raw: undefined }, usage },
+          ]
+        : [
+            { type: 'stream-start', warnings: [] },
+            { type: 'text-start', id: 't' },
+            { type: 'text-delta', id: 't', delta: reply },
+            { type: 'text-end', id: 't' },
+            { type: 'finish', finishReason: { unified: 'stop', raw: undefined }, usage },
+          ];
+      return {
+        stream: new ReadableStream({
+          start(controller) {
+            for (const part of parts) controller.enqueue(part as never);
+            controller.close();
+          },
+        }),
+      };
+    },
+  });
+};
+
+it('runs browser tools in the page and continues the turn with their result', async () => {
+  const { defineTool } = await import('../core/tool.js');
+  const { createManifest } = await import('../core/manifest.js');
+  const scroll = defineTool({
+    name: 'scroll-to',
+    description: 'Scrolls the page to a section.',
+    execution: 'client',
+    input: z.object({ section: z.string() }),
+    output: z.object({ visible: z.boolean() }),
+  });
+  const llm = callsThenSays('scroll-to', { section: 'joins' }, 'There it is.');
+  const threads = memoryThreadStore();
+  const chat = createChat({
+    authenticate: async () => ({ id: 'u1' }),
+    tools: [scroll],
+    toolContext: () => ({}),
+    model: llm,
+    system: 'Help.',
+    threads,
+  });
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    chat.fetch(new Request(new URL(String(input), 'http://app.test'), init)),
+  );
+  const handler = vi.fn(async ({ section }: { section: string }) => ({ visible: section === 'joins' }));
+  const { result } = renderHook(() =>
+    useAssistant({ ...options, tools: createManifest([scroll]), clientTools: { 'scroll-to': handler } }),
+  );
+
+  await act(async () => void (await result.current.send('Show me joins')));
+  await waitFor(() =>
+    expect(JSON.stringify(result.current.messages.at(-1))).toContain('There it is.'),
+  );
+  expect(handler).toHaveBeenCalledTimes(1);
+  expect(handler.mock.calls[0]![0]).toEqual({ section: 'joins' });
+  // The model got the browser's result on its second step.
+  expect(JSON.stringify(llm.doStreamCalls[1]!.prompt)).toContain('"visible":true');
+  const saved = (await threads.get(result.current.chatId, 'u1'))!.messages;
+  expect(JSON.stringify(saved)).toContain('"visible":true');
+});
+
+it('tells the model when a browser tool fails', async () => {
+  const { defineTool } = await import('../core/tool.js');
+  const scroll = defineTool({
+    name: 'scroll-to',
+    description: 'Scrolls the page to a section.',
+    execution: 'client',
+    input: z.object({ section: z.string() }),
+  });
+  const llm = callsThenSays('scroll-to', { section: 'nowhere' }, 'Sorry.');
+  const chat = createChat({
+    authenticate: async () => ({ id: 'u1' }),
+    tools: [scroll],
+    toolContext: () => ({}),
+    model: llm,
+    system: 'Help.',
+    threads: memoryThreadStore(),
+  });
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    chat.fetch(new Request(new URL(String(input), 'http://app.test'), init)),
+  );
+  const { result } = renderHook(() =>
+    useAssistant({
+      ...options,
+      clientTools: {
+        'scroll-to': () => {
+          throw new Error('No section called nowhere');
+        },
+      },
+    }),
+  );
+  await act(async () => void (await result.current.send('Go')));
+  await waitFor(() => expect(JSON.stringify(result.current.messages.at(-1))).toContain('Sorry.'));
+  expect(JSON.stringify(llm.doStreamCalls[1]!.prompt)).toContain('No section called nowhere');
+});

@@ -12,7 +12,8 @@ import {
 import { ContextError } from '../core/context.js';
 import { createManifest } from '../core/manifest.js';
 import { inspectTool } from '../core/refs.js';
-import { hasSealed, withoutSealed } from '../core/sealed.js';
+import { collectTickets, hasSealed, hasTickets, openTickets, withoutSealed } from '../core/sealed.js';
+import { createHmac, randomBytes } from 'node:crypto';
 import { toolStatus, type ToolStatus } from '../core/status.js';
 import { toolSet, type DefinedTool } from '../core/tool.js';
 import {
@@ -36,6 +37,8 @@ import { inputCollectionTools } from '../builtins/tools.js';
 import { codeModeTools, type CodeModeOptions } from './code-mode.js';
 import { ThreadPolicyError, type threadPolicies } from './threads.js';
 import { ThreadConflictError, type StoredThread, type ThreadStore } from './thread-store.js';
+import { compactThread, modelView, type CompactOptions } from './compact.js';
+import { instrumentTurn, shouldRecord, type Pricing, type Recording, type RecorderOptions, type TurnTrace } from './recorder.js';
 
 /** An error with the HTTP status the client gets; `message` is shown. Throw
  * it from `authenticate`, `allowance` or `resolve` to control the response. */
@@ -164,6 +167,10 @@ export interface CreateChatOptions<PAGE, CONTEXT> {
   discovery?: DiscoveryOptions;
   /** Most model steps in one turn. Default 10. */
   maxSteps?: number;
+  /** How many times a model call that fails with a retryable error (rate
+   * limit, overload, a 5xx) is tried again, after the provider's
+   * `retry-after` or a doubling delay. Default 2, on both engines. */
+  maxRetries?: number;
   /** `single-pass`: nitrolus's own loop, one pass from provider parts to
    * the wire, with steering. `ai-sdk` (default): the AI SDK's `streamText`. */
   engine?: 'ai-sdk' | 'single-pass';
@@ -196,11 +203,34 @@ export interface CreateChatOptions<PAGE, CONTEXT> {
    * and, by default, attached files) makes later tool calls follow their
    * `taintPolicy`. `false` turns it off. */
   taint?: TaintOptions | false;
+  /** The key tickets for sealed values are made with
+   * (`sealed(..., { ticket: true })`). Set it so tickets stay the same across
+   * restarts and servers, which keeps the prompt cache; by default a random
+   * one per process. */
+  sealKey?: string;
   /** Shown to the user when the turn fails mid-stream. */
   errorMessage?: (error: unknown) => string;
   /** Shown to the user for a failed tool call (the model still gets the
    * real error). Default: "An error occurred." */
   toolErrorMessage?: (error: unknown) => string;
+  /** Condenses long threads instead of cutting them off: once the history
+   * the model reads passes `maxTokens`, its older part becomes a summary
+   * (stored on the thread; the screen still shows every message) and the
+   * model reads the summary and the recent messages. `true` for defaults. */
+  compact?: true | CompactOptions;
+  /** Keeps every turn (or a sample) so it can be seen again, replayed with
+   * no network, or run against a changed prompt or model: its messages, a
+   * tape of every model and tool call, and its timeline, tokens and cost.
+   * `access` lets developers read them at `GET /recordings`. */
+  recorder?: RecorderOptions<ChatUser>;
+  /** Sends each turn's timeline, tokens, cache use and cost to the client
+   * as a transient `data-nitrolus-trace` part, which `AssistantInspector`
+   * shows. Turn it on in development, or for staff. */
+  trace?: boolean | ((user: ChatUser) => boolean | Promise<boolean>);
+  /** Prices per million tokens, for the cost in traces and recordings. */
+  pricing?: Pricing;
+  /** Each turn's trace, e.g. for metrics. Turns on timing for every turn. */
+  onTrace?: (trace: TurnTrace, turn: TurnInfo<PAGE>) => void;
   /** Runs after a turn's messages are saved. `outcomes` lists how the
    * turn's calls to `outcome: 'execution'` tools ended. */
   onTurnEnd?: (event: {
@@ -230,6 +260,7 @@ type ToolPart = {
   state?: string;
   input?: unknown;
   output?: unknown;
+  errorText?: string;
   approval?: { id: string; approved?: boolean; reason?: string };
 };
 const toolNameOfPart = (part: { type: string }) =>
@@ -270,11 +301,16 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
   const humanNames = new Set(
     allTools.filter((tool) => tool.execution === 'human').map((tool) => tool.name),
   );
+  /** Calls the turn waits on: questions the user answers, and `client`
+   * tools the browser runs and returns. */
+  const waitingNames = new Set(
+    allTools.filter((tool) => tool.execution === 'human' || tool.execution === 'client').map((tool) => tool.name),
+  );
   const toolsByName = new Map(modelTools.map((tool) => [tool.name, tool]));
   const sealedTools = new Set(
     modelTools.filter((tool) => tool.output && hasSealed(tool.output)).map((tool) => tool.name),
   );
-  const questions = humanTools({ toolNames: [...humanNames] });
+  const questions = humanTools({ toolNames: [...waitingNames] });
   const maxSteps = options.maxSteps ?? 10;
   const engine = options.engine ?? 'ai-sdk';
   const hub = options.live ?? memoryRunHub();
@@ -308,6 +344,58 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
       },
     });
   };
+
+  // Sealed values that travel as tickets: the model holds `sealed:...`, and
+  // a tool that takes one gets the real value, from this thread only.
+  const sealKey = options.sealKey ?? randomBytes(32).toString('hex');
+  const ticketOf = (value: unknown) => `sealed:${createHmac('sha256', sealKey).update(JSON.stringify(value)).digest('base64url').slice(0, 22)}`;
+  const ticketOutputs = new Set(modelTools.filter((tool) => tool.output && hasTickets(tool.output)).map((tool) => tool.name));
+  const ticketInputs = new Set(modelTools.filter((tool) => hasTickets(tool.input)).map((tool) => tool.name));
+  function withTickets(tools: ToolSet, messages: UIMessage[]): ToolSet {
+    if (!ticketOutputs.size && !ticketInputs.size) return tools;
+    const known = new Map<string, unknown>();
+    const learn = (name: string, output: unknown) => collectTickets(toolsByName.get(name)!.output!, output, ticketOf, known);
+    for (const message of messages)
+      for (const part of message.parts as ToolPart[]) {
+        const name = toolNameOfPart(part);
+        if (name && ticketOutputs.has(name) && part.output !== undefined) learn(name, part.output);
+      }
+    const wrapped: ToolSet = { ...tools };
+    for (const name of ticketOutputs) {
+      const tool = toolsByName.get(name)!;
+      const execute = tools[name]?.execute as ((input: unknown, options: unknown) => Promise<unknown>) | undefined;
+      if (!execute) continue;
+      wrapped[name] = {
+        ...tools[name],
+        execute: async (input: unknown, callOptions: unknown) => {
+          const output = await execute(input, callOptions);
+          if (output && typeof (output as AsyncIterable<unknown>)[Symbol.asyncIterator] !== 'function') learn(name, output);
+          return output;
+        },
+        ...(!tool.toModel &&
+          !tool.byRef && {
+            toModelOutput: ({ output }: { output: unknown }) => ({ type: 'text', value: JSON.stringify(withoutSealed(tool.output!, output, ticketOf)) }),
+          }),
+      } as ToolSet[string];
+    }
+    for (const name of ticketInputs) {
+      const tool = toolsByName.get(name)!;
+      const execute = wrapped[name]?.execute as ((input: unknown, options: unknown) => Promise<unknown>) | undefined;
+      if (!execute) continue;
+      wrapped[name] = {
+        ...wrapped[name],
+        execute: async (input: unknown, callOptions: unknown) =>
+          execute(
+            openTickets(tool.input, input, (ticket) => {
+              if (!known.has(ticket)) throw new ChatError(400, `${name} was given a sealed value this conversation doesn't hold. Pass on a sealed:... ticket from an earlier result.`);
+              return known.get(ticket);
+            }),
+            callOptions,
+          ),
+      } as ToolSet[string];
+    }
+    return wrapped;
+  }
 
   const discovery = options.discovery && toolDiscovery(options.discovery);
   const compressConfig = options.compress === true ? {} : options.compress;
@@ -371,7 +459,7 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
       ? []
       : (message.parts as ToolPart[]).filter(
           (part) =>
-            (part.state === 'input-available' && humanNames.has(toolNameOfPart(part) ?? '')) ||
+            (part.state === 'input-available' && waitingNames.has(toolNameOfPart(part) ?? '')) ||
             part.state === 'approval-requested',
         );
 
@@ -398,9 +486,15 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
           },
         };
       }
-      if (part.state !== 'input-available' || answer.state !== 'output-available') return part;
+      if (part.state !== 'input-available') return part;
       const tool = toolsByName.get(toolNameOfPart(part) ?? '');
-      if (!tool || tool.execution !== 'human') return part;
+      if (!tool || (tool.execution !== 'human' && tool.execution !== 'client')) return part;
+      // A client tool that failed in the browser: the model hears why.
+      if (tool.execution === 'client' && answer.state === 'output-error') {
+        applied++;
+        return { ...part, state: 'output-error', errorText: String(answer.errorText ?? 'It failed in the browser.').slice(0, 500) };
+      }
+      if (answer.state !== 'output-available') return part;
       const parsed = tool.output ? tool.output.safeParse(answer.output) : { success: true, data: answer.output };
       if (!parsed.success) throw new ChatError(400, `That answer to ${tool.name} isn't valid`);
       applied++;
@@ -508,9 +602,9 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
     // One reply at a time per thread.
     let run: LiveRun | undefined;
     for (let tries = 0; !run; tries++) {
-      const active = hub.active(body.threadId);
+      const active = await hub.active(body.threadId);
       if (!active) {
-        run = hub.start(body.threadId);
+        run = await hub.start(body.threadId);
         continue;
       }
       if (tries > 20) throw new ChatError(409, 'The conversation is busy');
@@ -587,10 +681,17 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
 
       try {
         const context = await options.toolContext(info);
-        let bound = withRefs(toolSet(modelTools, context, options.pageKind?.(page)) as ToolSet, messages);
+        let bound = withRefs(withTickets(toolSet(modelTools, context, options.pageKind?.(page)) as ToolSet, messages), messages);
         if (options.taint !== false) bound = applyTaint(bound, modelTools, options.taint);
         const discovered = discovery?.plan(messages, bound, descriptions);
-        const tools = discovered?.tools ?? bound;
+        const recording = shouldRecord(options.recorder, { user, threadId: body.threadId });
+        const tracing = typeof options.trace === 'function' ? await options.trace(user) : !!options.trace;
+        const rawModel = typeof options.model === 'function' ? options.model(info) : options.model;
+        const instrumented =
+          recording || tracing || options.onTrace
+            ? instrumentTurn({ model: rawModel, tools: discovered?.tools ?? bound, record: recording, pricing: options.pricing })
+            : undefined;
+        const tools = instrumented?.tools ?? discovered?.tools ?? bound;
         const forced = body.toolChoice && toolsByName.has(body.toolChoice) ? body.toolChoice : undefined;
         // A forced tool runs on the first step, unless the model first asks
         // the user something it needs (a question tool), as in AB's chat.
@@ -598,9 +699,13 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
         const firstStepActive = (step: number) => (step === 0 && askFirst ? [forced!, ...askerNames] : undefined);
         const firstStepChoice = (step: number) =>
           step !== 0 ? ('auto' as const) : askFirst ? ('required' as const) : { type: 'tool' as const, toolName: forced! };
-        const model = typeof options.model === 'function' ? options.model(info) : options.model;
+        const model = instrumented?.model ?? rawModel;
         const system = typeof options.system === 'function' ? await options.system(info) : options.system;
         const prepared = questions.sanitize(messages);
+        if (options.compact)
+          await compactThread(prepared, options.compact === true ? {} : options.compact, rawModel, signal).catch((error) =>
+            console.error('nitrolus: the thread was not condensed', error),
+          );
         const latestUser = prepared.findLast((message) => message.role === 'user');
         const latestUserId = latestUser?.id;
         const attached = options.mentions === false ? [] : mentionsOf(latestUser);
@@ -616,8 +721,9 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
         const readablesState = options.readables === false ? undefined : pageStateOf(body.readables, options.readables);
         const pageState = [attachedNote, readablesState].filter(Boolean).join('\n\n') || undefined;
         const toModel = async (list: UIMessage[]) => {
+          const visible = modelView(list);
           const converted = await convertToModelMessages(
-            options.attachments ? await resolveAttachments(list, user.id, options.attachments.store) : list,
+            options.attachments ? await resolveAttachments(visible, user.id, options.attachments.store) : visible,
             { tools },
           );
           // Only a conversion that holds the turn's message gets the page state.
@@ -636,9 +742,33 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
 
         const finish = async (updated: UIMessage[], aborted: boolean, tokens: number) => {
           try {
+            const trace = instrumented?.done();
+            if (trace && tracing) run!.publish({ type: 'data-nitrolus-trace', data: trace, transient: true } as UIMessageChunk);
+            if (trace) options.onTrace?.(trace, info);
             await meter?.recordTokens(tokens);
             await meter?.end();
             const saved = await persist(stored, fresh, updated);
+            if (trace && recording) {
+              const history = prepared.slice(0, -1);
+              const kept: Recording = {
+                id: crypto.randomUUID(),
+                threadId: body.threadId,
+                userId: user.id,
+                at: trace.startedAt,
+                context: body.context ?? null,
+                ...(body.toolChoice && { toolChoice: body.toolChoice }),
+                system,
+                history,
+                message: prepared.at(-1)!,
+                reply: updated.slice(history.length + (isAnswer ? 0 : 1)),
+                tape: instrumented!.tape,
+                trace,
+                aborted,
+                labels: [],
+              };
+              const { store, redact } = options.recorder!;
+              await store.save(redact ? redact(kept) : kept).catch((error) => console.error('nitrolus: the recording was not saved', error));
+            }
             await options.onTurnEnd?.({ user, thread: saved, aborted, outcomes: outcomesOf(fresh.messages, updated) });
           } finally {
             run!.end();
@@ -661,6 +791,7 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
             tools,
             maxSteps,
             signal,
+            ...(options.maxRetries !== undefined && { retries: { max: options.maxRetries } }),
             ...((discovered || (forced && askerNames.length)) && {
               activeTools: (step: number) => firstStepActive(step) ?? discovered?.active(forced),
             }),
@@ -709,6 +840,7 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
               }),
               stopWhen: stepCountIs(maxSteps),
               abortSignal: signal,
+              ...(options.maxRetries !== undefined && { maxRetries: options.maxRetries }),
               onChunk: ({ chunk }) => {
                 if (chunk.type === 'text-delta' || chunk.type === 'tool-call') meter?.markProduced();
               },
@@ -775,7 +907,7 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
       if (!response) throw new ChatError(429, 'Too many people are following this conversation');
       return response;
     }
-    const active = hub.active(threadId);
+    const active = await hub.active(threadId);
     if (!active) return new Response(null, { status: 204 });
     const response = sseResponse(active.subscribe, request.signal);
     if (!response) throw new ChatError(429, 'Too many people are following this conversation');
@@ -868,6 +1000,33 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
     return json(200, { mentions: await list({ user, page, request }) });
   }
 
+  /** GET `?threadId=`, `?id=` or `?since=<ISO>&label=`: recorded turns,
+   * for developers (`recorder.access`). */
+  async function recordings(request: Request): Promise<Response> {
+    const recorder = options.recorder;
+    if (!recorder) throw new ChatError(404, 'Recording is turned off');
+    const user = await authenticate(request);
+    if (!recorder.access || !(await recorder.access(user))) throw new ChatError(404, 'Recording is turned off');
+    const url = new URL(request.url);
+    const id = url.searchParams.get('id');
+    if (id) {
+      const found = await recorder.store.get(id);
+      if (!found) throw new ChatError(404, 'That recording was not found');
+      return json(200, { recording: found });
+    }
+    const since = url.searchParams.get('since');
+    const until = url.searchParams.get('until');
+    const limit = Number(url.searchParams.get('limit') ?? 50);
+    const list = await recorder.store.list({
+      threadId: url.searchParams.get('threadId') ?? undefined,
+      label: url.searchParams.get('label') ?? undefined,
+      ...(since && { since: new Date(since) }),
+      ...(until && { until: new Date(until) }),
+      limit: Number.isFinite(limit) ? Math.min(Math.max(limit, 1), 500) : 50,
+    });
+    return json(200, { recordings: list });
+  }
+
   /** Turns the errors a client caused into JSON responses. */
   const respond = (run: (request: Request) => Promise<Response>) => async (request: Request) => {
     try {
@@ -915,6 +1074,20 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
     /** GET `?threadId=` (or `/:threadId/stream`): follows a live reply. */
     stream: respond(follow),
 
+    /** GET `?threadId=`, `?id=` or `?since=`: recorded turns, for
+     * developers (`recorder.access`). */
+    recordings: respond(recordings),
+
+    /** Labels a thread's latest recorded turn, e.g. when the user reports
+     * it ("it said my order was cancelled, but it wasn't"). Call it from
+     * your own report endpoint; it returns the recording's id. */
+    report: async (threadId: string, labels: string[] = ['reported']) => {
+      const latest = (await options.recorder?.store.list({ threadId, limit: 1 }))?.[0];
+      if (!latest) return undefined;
+      await options.recorder!.store.label(latest.id, labels);
+      return latest.id;
+    },
+
     /** GET: the tools' manifest, for `nitrolus generate --manifest <url>`.
      * Model descriptions stay on the server. */
     manifest: async () => json(200, manifest()),
@@ -937,6 +1110,7 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
         mentions: { GET: endpoints.mentions },
         manifest: { GET: endpoints.manifest },
         stream: { GET: endpoints.stream },
+        recordings: { GET: endpoints.recordings },
       };
       const route = routes[last] ?? { POST: endpoints.handler, GET: endpoints.history };
       const run = route[request.method];

@@ -133,6 +133,28 @@ describe.each(['ai-sdk', 'single-pass'] as const)('engine: %s', (engine) => {
     );
   });
 
+  it('asks first only when the tool’s approval rule says so', async () => {
+    const ordered: number[] = [];
+    const order = defineTool({
+      name: 'order',
+      description: 'Orders items',
+      input: z.object({ total: z.number() }),
+      approval: ({ total }, ctx: { limit: number }) => total > ctx.limit,
+      execute: async ({ total }) => {
+        ordered.push(total);
+        return { ok: true };
+      },
+    });
+    const model = scriptedModel([call('c1', 'order', { total: 40 })], [call('c2', 'order', { total: 900 })], text('Waiting.'));
+    const { chat, stored } = base(model, { engine, tools: [order as never], toolContext: () => ({ limit: 500 }) });
+    await (await post(chat, { message: userMessage('m1', 'Order both') })).text();
+    await vi.waitFor(async () => expect(await stored()).toHaveLength(2));
+    const parts = (await stored())[1].parts as any[];
+    expect(parts.find((p) => p.toolCallId === 'c1').state).toBe('output-available');
+    expect(parts.find((p) => p.toolCallId === 'c2').state).toBe('approval-requested');
+    expect(ordered).toEqual([40]);
+  });
+
   it('runs untainted calls without asking, and fails tainted calls to deny tools', async () => {
     sent.length = 0;
     const clean = base(scriptedModel([call('c1', 'send-email', { to: 'me@x.test' })], text('Done.')), { engine, tools: [fetchPage, sendEmail] });

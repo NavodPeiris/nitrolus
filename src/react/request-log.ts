@@ -58,3 +58,46 @@ export function requestLog(limit = 50): RequestLog {
     },
   };
 }
+
+/** One turn's trace, as `createChat({ trace: true })` sends it: where the
+ * time, tokens and money went. */
+export interface TurnTraceView {
+  startedAt: string;
+  durationMs: number;
+  spans: {
+    kind: 'model' | 'tool';
+    name: string;
+    startMs: number;
+    endMs: number;
+    ttftMs?: number;
+    tokens?: { input: number; cached: number; output: number };
+    toolCallId?: string;
+    error?: string;
+  }[];
+  tokens: { input: number; cached: number; output: number; total: number };
+  cacheRatio: number;
+  costUsd?: number;
+}
+
+export interface TraceLog {
+  entries: () => readonly TurnTraceView[];
+  subscribe: (listener: () => void) => () => void;
+  add: (trace: TurnTraceView) => void;
+}
+
+/** The traces of the latest turns, newest first, for `AssistantInspector`. */
+export function traceLog(limit = 20): TraceLog {
+  let entries: TurnTraceView[] = [];
+  const listeners = new Set<() => void>();
+  return {
+    entries: () => entries,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    add: (trace) => {
+      entries = [trace, ...entries].slice(0, limit);
+      listeners.forEach((listener) => listener());
+    },
+  };
+}

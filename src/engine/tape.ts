@@ -100,9 +100,23 @@ export function recordTools<TOOLS extends ToolSet>(tools: TOOLS, tape: Tape): TO
   ) as TOOLS;
 }
 
-/** Tools that return what the tape recorded, by call id, and never run.
- * A call the tape doesn't have fails, so a changed run shows up. */
+/** Tools that return what the tape recorded and never run: by call id,
+ * else (a live model's new ids) the first unused call of the same tool with
+ * the same input. A call the tape doesn't have fails, so a changed run
+ * shows up. */
 export function replayTools<TOOLS extends ToolSet>(tools: TOOLS, tape: Tape): TOOLS {
+  const used = new Set<string>();
+  const find = (name: string, toolCallId: string, input: unknown) => {
+    const byId = tape.tools[toolCallId];
+    if (byId?.tool === name) return byId;
+    const key = JSON.stringify(input);
+    const match = Object.entries(tape.tools).find(
+      ([id, recorded]) => !used.has(id) && recorded.tool === name && JSON.stringify(recorded.input) === key,
+    );
+    if (!match) return undefined;
+    used.add(match[0]);
+    return match[1];
+  };
   return Object.fromEntries(
     Object.entries(tools).map(([name, tool]) => {
       if (!tool.execute) return [name, tool];
@@ -110,9 +124,9 @@ export function replayTools<TOOLS extends ToolSet>(tools: TOOLS, tape: Tape): TO
         name,
         {
           ...tool,
-          execute: async (_input: unknown, { toolCallId }: { toolCallId: string }) => {
-            const recorded = tape.tools[toolCallId];
-            if (!recorded || recorded.tool !== name)
+          execute: async (input: unknown, { toolCallId }: { toolCallId: string }) => {
+            const recorded = find(name, toolCallId, input);
+            if (!recorded)
               throw new Error(`The tape has no result for ${name} call ${toolCallId}`);
             if (recorded.error !== undefined) throw new Error(recorded.error);
             return recorded.output;

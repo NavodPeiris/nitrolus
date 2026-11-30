@@ -15,9 +15,32 @@ import { useAssistantChat, type AssistantChatOptions, type AssistantFailure } fr
 import { INPUT_COLLECTION_TOOL_NAMES } from '../builtins/tools.js';
 import type { ComposerCommand, ComposerMention } from './composer-input.js';
 import { useComposerState, type ComposerState } from './composer-state.js';
-import { requestLog } from './request-log.js';
+import { requestLog, traceLog, type TurnTraceView } from './request-log.js';
 import { useChatSession } from './session.js';
 import { useChatStage } from './stage.js';
+import type { ToolTypeMap } from './registry.js';
+
+/** What a browser tool's handler gets besides its input. */
+export interface ClientToolContext {
+  toolCallId: string;
+  /** Aborted when the user stops the reply, starts a new chat or the panel
+   * unmounts. */
+  signal: AbortSignal;
+}
+
+/** Handlers for `execution: 'client'` tools, by name, typed by the generated
+ * `ToolTypes`: each gets the model's input and returns the tool's output. */
+export type ClientToolHandlers<TOOLS extends ToolTypeMap = ToolTypeMap> = {
+  [NAME in keyof TOOLS]?: (
+    input: TOOLS[NAME]['input'],
+    context: ClientToolContext,
+  ) => TOOLS[NAME]['output'] | Promise<TOOLS[NAME]['output']>;
+};
+
+/** Types browser tool handlers by the generated `ToolTypes`:
+ * `clientTools<ToolTypes>({ 'open-size-guide': ({ productId }) => ui.open(productId) })`. */
+export const clientTools = <TOOLS extends ToolTypeMap>(handlers: ClientToolHandlers<TOOLS>) =>
+  handlers as ClientToolHandlers;
 
 /** Why a send didn't go out: a question in the thread waits for its answer,
  * files are uploading, a reply is streaming, the app doesn't allow sending
@@ -67,6 +90,13 @@ export interface AssistantOptions<M extends UIMessage>
    * renders their calls, the `/` commands come from it, and an answered
    * question continues the turn. */
   tools?: Manifest;
+  /** Tools that run in the browser (`execution: 'client'`), by name. When
+   * the model calls one, its handler runs here (opening a panel, reading
+   * the page, scrolling to an item), its result goes back to the server,
+   * which checks it like an answer, and the turn continues. A handler that
+   * throws fails the call, and the model is told why. Wrap them in
+   * `clientTools<ToolTypes>(...)` for typed inputs and outputs. */
+  clientTools?: ClientToolHandlers;
   /** The `/` commands (default: the manifest's): `prefill` and starters pick
    * one by its name. */
   commands?: ComposerCommand[];
@@ -147,8 +177,13 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
   const { tools } = options;
   const fromManifest = useMemo(
     () => ({
-      // With the question tools every createChat chat has: an answer to one continues the turn.
-      humans: new Set([...INPUT_COLLECTION_TOOL_NAMES, ...(tools?.tools.filter((tool) => tool.execution === 'human').map((tool) => tool.name) ?? [])]),
+      // With the question tools every createChat chat has: an answer to one
+      // continues the turn, as does a browser tool's result.
+      humans: new Set([
+        ...INPUT_COLLECTION_TOOL_NAMES,
+        ...(tools?.tools.filter((tool) => tool.execution !== 'server').map((tool) => tool.name) ?? []),
+        ...Object.keys(options.clientTools ?? {}),
+      ]),
       commands: (tools?.tools ?? []).flatMap((tool): ComposerCommand[] =>
         tool.command
           ? [
@@ -164,7 +199,9 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
           : [],
       ),
     }),
-    [tools],
+    // The handlers' names only change with the app's code.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tools, Object.keys(options.clientTools ?? {}).join()],
   );
   const commands = options.commands ?? fromManifest.commands;
 
@@ -193,6 +230,7 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.mentions === 'server', options.api, chatKey]);
   const [requests] = useState(() => requestLog());
+  const [traces] = useState(() => traceLog());
   const headers = async () => {
     const { headers: given } = latest.current;
     return typeof given === 'function' ? given() : (given ?? {});
@@ -239,6 +277,7 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
       : undefined,
     onData: (part) => {
       if (part.type === 'data-suggestion') setSuggestions(readSuggestions(part.data));
+      if (part.type === 'data-nitrolus-trace') traces.add(part.data as TurnTraceView);
       latest.current.onData?.(part as { type: string; data: unknown });
     },
     onFinish: (event) => latest.current.onFinish?.(event),
@@ -248,6 +287,38 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
     onMessagesChange: (messages, status) => latest.current.onMessagesChange?.(messages, status),
   });
   const { chat, messages, isStreaming, uploading } = assistant;
+
+  // Browser tools: each call waiting in the latest reply runs once, here.
+  const ranClientCalls = useRef(new Set<string>());
+  const clientAbort = useRef(new AbortController());
+  useEffect(() => () => clientAbort.current.abort(), []);
+  useEffect(() => {
+    const handlers = latest.current.clientTools;
+    const message = messages.at(-1);
+    if (!handlers || message?.role !== 'assistant') return;
+    for (const part of message.parts as { type: string; toolCallId?: string; state?: string; input?: unknown }[]) {
+      const name = part.type.startsWith('tool-') ? part.type.slice(5) : undefined;
+      const handler = name ? handlers[name] : undefined;
+      if (!handler || part.state !== 'input-available' || !part.toolCallId || ranClientCalls.current.has(part.toolCallId)) continue;
+      const toolCallId = part.toolCallId;
+      ranClientCalls.current.add(toolCallId);
+      const { signal } = clientAbort.current;
+      void (async () => {
+        try {
+          const output = await handler(part.input as never, { toolCallId, signal });
+          if (!signal.aborted) void chat.addToolOutput({ tool: name, toolCallId, output } as never);
+        } catch (error) {
+          if (signal.aborted) return;
+          const errorText = error instanceof Error ? error.message : String(error);
+          void chat.addToolOutput({ state: 'output-error', tool: name, toolCallId, errorText } as never);
+        }
+      })();
+    }
+  }, [messages, chat]);
+  const abortClientTools = () => {
+    clientAbort.current.abort();
+    clientAbort.current = new AbortController();
+  };
 
   const question = !!options.busy?.(messages);
   const canType = allowed && !question;
@@ -377,7 +448,10 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
     edit: (messageId: string, text: string) => {
       if (assistant.truncateFrom(messageId)) void send(text);
     },
-    stop: () => void chat.stop(),
+    stop: () => {
+      abortClientTools();
+      void chat.stop();
+    },
     /** Answers a question tool call; the chat then continues if
      * `sendAutomaticallyWhen` says so. */
     answer: (args: { tool: string; toolCallId: string; output: unknown }) => void chat.addToolOutput(args as never),
@@ -386,6 +460,7 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
       chat.store.messages = next;
     },
     newChat: () => {
+      abortClientTools();
       resetPanel();
       session.newChat();
     },
@@ -415,6 +490,18 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
       chatKey,
       requests,
       page: () => ({ context: latest.current.context?.(), readables: getChatReadables() }),
+      /** Each turn's timeline, tokens and cost (`createChat({ trace: true })`). */
+      traces,
+      /** This chat's recorded turns, for developers `createChat`'s
+       * `recorder.access` lets in. */
+      recordings: async () => {
+        const response = await requests.fetch(
+          `${latest.current.api.replace(/\/+$/, '')}/recordings?threadId=${encodeURIComponent(chatId)}`,
+          { headers: await headers() },
+        );
+        if (!response.ok) throw new Error(response.status === 404 ? 'Recording is off, or you may not read recordings.' : `HTTP ${response.status}`);
+        return ((await response.json()) as { recordings: { id: string; at: string; labels: string[]; trace?: TurnTraceView }[] }).recordings;
+      },
     },
     stage: {
       open: stage.stage,

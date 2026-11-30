@@ -35,7 +35,7 @@ export {
 } from './core/context.js';
 export { labelFor, toolStatus, type ToolStatus } from './core/status.js';
 export { fillTemplate, isTemplateComplete, readPath } from './core/template.js';
-export { hasSealed, isSealed, sealed, withoutSealed } from './core/sealed.js';
+export { collectTickets, hasSealed, hasTickets, isSealed, openTickets, sealed, withoutSealed } from './core/sealed.js';
 export { inspectTool, refFor, type OutputRef } from './core/refs.js';
 export type { ToolPrefetch } from './core/prefetch.js';
 export {

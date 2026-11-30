@@ -84,7 +84,7 @@ export {
   type AllowanceOptions,
   type AllowancePeriod,
 } from './allowance.js';
-export { knexQuery, prismaQuery } from './sql.js';
+export { drizzleQuery, knexQuery, prismaQuery } from './sql.js';
 export { agUiResponse, toAgUiEvents, type AgUiEvent, type AgUiOptions } from './ag-ui.js';
 export { realtimeTools } from './realtime.js';
 export {
@@ -129,3 +129,39 @@ export {
   type ProgramCall,
   type ProgramResult,
 } from './code-mode.js';
+export {
+  instrumentTurn,
+  memoryRecordingStore,
+  postgresRecordingSchema,
+  postgresRecordingStore,
+  type Pricing,
+  type Recording,
+  type RecordingQuery,
+  type RecorderOptions,
+  type RecordingStore,
+  type TraceSpan,
+  type TurnTrace,
+} from './recorder.js';
+export {
+  checksFrom,
+  compareReports,
+  evalFile,
+  rerun,
+  runRecordingEvals,
+  type EvalFile,
+  type Expectations,
+  type RecordingReport,
+  type Rerun,
+  type RerunOptions,
+} from './replay.js';
+export { compactThread, estimateTokens, latestSummary, modelView, SUMMARY_PART, type CompactOptions } from './compact.js';
+export {
+  ioredisPort,
+  memoryRedisPort,
+  nodeRedisPort,
+  redisRunHub,
+  redisThreadStore,
+  type RedisPort,
+  type RedisRunHubOptions,
+  type RedisThreadStoreOptions,
+} from './redis.js';
