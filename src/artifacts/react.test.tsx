@@ -381,6 +381,30 @@ describe("artifactCard", () => {
     );
   });
 
+  it("shows a saved page as a card, and opens it in a dialog when clicked", async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ id: "a1", name: "Shipped orders", latestRevision: 2 }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    render(<Card call={call("done")} props={{ success: true, artifactId: "a1", revision: 2, name: "Shipped orders" }} />);
+    const open = screen.getByRole("button", { name: "Open Shipped orders, revision 2" });
+    expect(open.textContent).toContain("Interactive artifact · Revision 2");
+    // Nothing loads until it's opened.
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(open);
+    expect(screen.getByRole("dialog", { name: "Shipped orders" })).toBeTruthy();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("puts the viewer in the thread with display inline", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
+    const Inline = artifactCard({ api: "/api/artifacts", shellUrl: "/viewer", display: "inline" });
+    render(<Inline call={call("done")} props={{ success: true, artifactId: "a1", revision: 1, name: "Page" }} />);
+    expect(screen.queryByRole("button", { name: /^Open / })).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it("shows nothing for a call skipped because another visual answers the reply", () => {
     const { container } = render(
       <Card

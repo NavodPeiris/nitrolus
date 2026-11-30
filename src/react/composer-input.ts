@@ -16,12 +16,22 @@ export interface ComposerCommand {
   label: string;
   /** Listed but not pickable yet. */
   comingSoon?: boolean;
+  /** What it does, beside its name in the menu (the tool's `command.hint`). */
+  description?: string;
+  /** A `nitrolus/ui` icon name for the menu (the tool's `command.icon`). */
+  iconName?: string;
+  /** The icon's colour (the tool's `command.tone`). */
+  tone?: 'neutral' | 'brand' | 'success' | 'warning' | 'error' | 'info' | 'accent';
+  /** The tool's UI component, for a fitting default icon. */
+  component?: string;
 }
 
-/** Something `@` can attach, matched by its title. */
+/** Something `@` can attach, matched by its title. `source` says what kind
+ * of item it is (e.g. `file`, `lesson`); the server gets all three. */
 export interface ComposerMention {
   id: string;
   title: string;
+  source?: string;
 }
 
 /** What the `@` at the end of the text (at the start or after a space)

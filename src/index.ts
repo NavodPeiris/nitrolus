@@ -15,6 +15,7 @@ export {
   type ToolEffects,
   type ToolExecution,
   type ToolLabels,
+  type ToolCommand,
   type ToolUi,
 } from './core/tool.js';
 export {

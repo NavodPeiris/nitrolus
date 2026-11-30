@@ -1,0 +1,6 @@
+# Its own root. Every package, transitive ones too, must be at least two
+# weeks old (in minutes).
+minimumReleaseAge: 20160
+# Scarf is install telemetry: don't run it.
+allowBuilds:
+  '@scarf/scarf': false

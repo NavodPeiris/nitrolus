@@ -7,6 +7,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react';
+import { Markdown } from './markdown.js';
 
 export interface QuizQuestion {
   type: 'single-choice' | 'multi-choice' | 'text-input';
@@ -147,7 +148,7 @@ function themeStyle(theme?: QuizTheme): CSSProperties | undefined {
 }
 
 function DefaultMarkdown({ value }: { value: string }) {
-  return <span>{value}</span>;
+  return <Markdown value={value} inline />;
 }
 
 function DefaultButton({

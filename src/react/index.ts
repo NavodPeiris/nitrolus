@@ -15,8 +15,10 @@ export {
   attachmentUrl,
   chatTransport,
   loadHistory,
+  loadMentions,
   threadEvents,
   toolActions,
+  chatAttachments,
   uploadAttachment,
   type ChatTransportOptions,
 } from "../client/transport.js";
@@ -67,6 +69,7 @@ export {
   type AssistantOutcome,
 } from "./assistant.js";
 export { useChatStage, type OpenStage } from "./stage.js";
+export { useMediaQuery } from "./media.js";
 export { useComposerState, type ComposerState } from "./composer-state.js";
 export {
   useAssistant,

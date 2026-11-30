@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import type * as z from 'zod';
 import type { ToolCall } from '../react/registry.js';
+import { SpotlightGlow, useSpotlight } from './spotlight.js';
 
 export const cx = (...names: (string | false | null | undefined)[]) =>
   names.filter(Boolean).join(' ');
 
-/** The frame every built-in shares: a titled card with a role for styling
- * and assistive tech. */
+/** The frame every built-in shares: a titled, lit card (with the pointer
+ * spotlight) with a role for styling and assistive tech. */
 export function Surface({
   kind,
   label,
@@ -18,8 +19,10 @@ export function Surface({
   className?: string;
   children: ReactNode;
 }) {
+  const { ref, style } = useSpotlight<HTMLElement>();
   return (
-    <section className={cx('nl-surface', `nl-${kind}`, className)} aria-label={label}>
+    <section ref={ref} style={style} className={cx('nl-surface', 'nl-spotlight', `nl-${kind}`, className)} aria-label={label}>
+      <SpotlightGlow />
       {children}
     </section>
   );

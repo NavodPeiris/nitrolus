@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Chip } from './card.js';
 import { KitButton, KitIcon, usePart, useUiKit } from './kit.js';
+import { SpotlightFrame } from './spotlight.js';
 
 export interface QuestionLabels {
   pickOne: string;
@@ -53,7 +54,7 @@ export function QuestionCard({
   questionsLabel?: string;
 }) {
   const part = usePart();
-  const { CardFrame } = useUiKit();
+  const { CardFrame = SpotlightFrame } = useUiKit();
   const classes = part('question', 'nl-card nl-card-standalone nl-question-card');
   const body = (
     <>
@@ -80,7 +81,7 @@ export function QuestionCard({
       <div className="nl-question-foot">{footer}</div>
     </>
   );
-  return CardFrame ? <CardFrame className={classes}>{body}</CardFrame> : <div className={classes}>{body}</div>;
+  return <CardFrame className={classes}>{body}</CardFrame>;
 }
 
 /** How a question was answered, at its foot once it's closed. */

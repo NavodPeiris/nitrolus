@@ -72,6 +72,40 @@ export const questionFlowResultSchema = z.object({
   answers: z.record(z.string(), z.array(z.string())),
 });
 
+/** An option of a single- or multi-choice question. */
+const questionOptionSchema = z.object({
+  value: z.string().describe('Stable identifier for this option'),
+  label: z.string().describe('Text shown to the user'),
+});
+/** Where a question sits among the ones asked together. */
+const questionPosition = {
+  index: z.number().int().min(1).describe('1-based position of this question within its sequence'),
+  total: z.number().int().min(1).describe('Total number of questions in the sequence'),
+};
+
+/** One question with exactly one answer to pick. */
+export const singleChoiceQuestionSchema = z.object({
+  question: z.string().describe('The question text'),
+  options: z.array(questionOptionSchema).min(2).describe('The selectable options'),
+  ...questionPosition,
+});
+/** The picked option's value, or null when skipped. */
+export const singleChoiceResultSchema = z.object({ value: z.string().nullable() });
+
+/** One question with one or more answers to pick. */
+export const multiChoiceQuestionSchema = singleChoiceQuestionSchema;
+/** The picked options' values, or null when skipped. */
+export const multiChoiceResultSchema = z.object({ values: z.array(z.string()).nullable() });
+
+/** One question answered in the user's own words. */
+export const textInputQuestionSchema = z.object({
+  question: z.string().describe('The question text'),
+  ...questionPosition,
+  placeholder: z.string().optional().describe('Optional placeholder text shown in the answer field'),
+});
+/** The answer, or null when skipped. */
+export const textInputResultSchema = z.object({ text: z.string().nullable() });
+
 // ── Information: a server tool's output ──────────────────────────────────
 
 export const valueFormatSchema = z.discriminatedUnion('kind', [
@@ -274,4 +308,65 @@ export function blocksSchema(components: readonly BlockComponent[], maxBlocks = 
       .min(1)
       .max(maxBlocks),
   });
+}
+
+/** Limits of a walkthrough: short code, a few steps, small tables. */
+export const WALKTHROUGH_LIMITS = { codeLines: 30, steps: 8, columns: 6, rows: 8 } as const;
+
+const walkthroughCellSchema = z.union([z.string(), z.number()]).nullable();
+
+/** A step-by-step run of a short piece of data code (SQL, pandas, R...):
+ * the lines each step runs, and the data after it. */
+export const walkthroughSchema = z.object({
+  title: z.string().min(1).describe('What the code does, e.g. "Top customers by revenue"'),
+  language: z.string().min(1).describe('The code\'s language, e.g. sql, python or r'),
+  code: z.string().min(1).describe(`The code, at most ${WALKTHROUGH_LIMITS.codeLines} lines, one clause or operation per line`),
+  steps: z
+    .array(
+      z.object({
+        fromLine: z.number().int().describe('First line (1-based) of the code that runs in this step'),
+        toLine: z.number().int().describe('Last line of it'),
+        label: z.string().min(1).describe('The step in a few words, e.g. "WHERE amount > 100"'),
+        note: z.string().min(1).describe('What happens to the data, in one short sentence'),
+        columns: z
+          .array(z.string())
+          .min(1)
+          .max(WALKTHROUGH_LIMITS.columns)
+          .describe('The data after this step: every column the real result has, in its order'),
+        rows: z
+          .array(
+            z.object({
+              cells: z.array(walkthroughCellSchema).describe('One value per column, in column order'),
+              highlight: z.boolean().optional().describe('True for rows this step changed or added'),
+            }),
+          )
+          .max(WALKTHROUGH_LIMITS.rows)
+          .describe('The data after this step'),
+      }),
+    )
+    .min(2)
+    .max(WALKTHROUGH_LIMITS.steps),
+});
+export type Walkthrough = z.infer<typeof walkthroughSchema>;
+
+/** What a walkthrough tool returns: the walkthrough to play, or why it was
+ * sent back to the model. */
+export const walkthroughResultSchema = z.union([
+  walkthroughSchema.extend({ success: z.literal(true) }),
+  z.object({ success: z.literal(false), message: z.string() }),
+]);
+
+/** What's wrong with a walkthrough the schema can't see: line ranges
+ * outside the code, rows that don't have one value per column. */
+export function walkthroughProblem({ code, steps }: Walkthrough): string | undefined {
+  const lineCount = code.replace(/\n+$/, '').split('\n').length;
+  if (lineCount > WALKTHROUGH_LIMITS.codeLines) return `The code has ${lineCount} lines; keep it to ${WALKTHROUGH_LIMITS.codeLines}.`;
+  for (const [index, step] of steps.entries()) {
+    const n = index + 1;
+    if (step.fromLine < 1 || step.toLine < step.fromLine || step.toLine > lineCount)
+      return `Step ${n} runs lines ${step.fromLine}-${step.toLine}, but the code has lines 1-${lineCount}.`;
+    const bad = step.rows.findIndex((row) => row.cells.length !== step.columns.length);
+    if (bad !== -1) return `Step ${n}, row ${bad + 1} has ${step.rows[bad]!.cells.length} values for ${step.columns.length} columns.`;
+  }
+  return undefined;
 }

@@ -113,3 +113,19 @@ export {
   type ChatReadable,
   type ReadableLimits,
 } from './readables.js';
+export { mentionsNote, mentionsOf, resolveMentions, type ChatMention, type MentionResolver, type ResolvedMention } from './mentions.js';
+export {
+  codeModeTools,
+  CodeModeError,
+  defaultCodeModeRoute,
+  DEFAULT_CODE_MODE_LIMITS,
+  DISCOVER_TOOLS_TOOL,
+  RUN_CODE_TOOL,
+  runProgram,
+  type CodeModeLimits,
+  type CodeModeOptions,
+  type CodeModeRoute,
+  type CodeRun,
+  type ProgramCall,
+  type ProgramResult,
+} from './code-mode.js';

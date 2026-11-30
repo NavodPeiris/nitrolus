@@ -7,28 +7,35 @@
    same-hue text (-fg). */
 :where(:root) {
   --nl-bg: #ffffff;
-  --nl-surface: #f7f7f8;
-  --nl-surface-2: #eeeef1;
+  --nl-surface: #fafafa;
+  --nl-surface-2: #f4f4f5;
   --nl-fg: #18181b;
-  --nl-muted: #5f5f6b;
-  --nl-subtle: #8a8a96;
-  --nl-border: #e4e4e9;
-  --nl-border-strong: #d4d4dc;
-  --nl-accent: #2563eb;
+  --nl-muted: #52525b;
+  --nl-subtle: #71717a;
+  --nl-border: #e4e4e7;
+  --nl-border-strong: #d4d4d8;
+  --nl-accent: #7c3aed;
   --nl-accent-fg: #ffffff;
-  --nl-brand-fg: #1d4ed8;
-  --nl-brand-soft: #93b4f5;
+  --nl-brand-fg: #6d28d9;
+  --nl-brand-soft: #c4b5fd;
   --nl-brand-border: var(--nl-brand-soft);
   --nl-on-brand-soft: #ffffff;
-  --nl-focus: #2563eb;
+  --nl-focus: #7c3aed;
   --nl-danger: #dc2626;
   --nl-good: #15803d;
   --nl-bad: #b91c1c;
-  --nl-radius: 10px;
+  --nl-radius: 12px;
   --nl-space: 12px;
   --nl-font: inherit;
   --nl-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --nl-card-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.04), 0 12px 32px -18px rgb(0 0 0 / 0.18);
+  /* The chat's glow: the panel's top light, the message box's ring, the
+     send key and the avatar. */
+  --nl-glow: #9333ea;
+  --nl-glow-strong: #a855f7;
+  /* A lit surface: a sheen from the top left, a bright top edge, a soft
+     drop shadow. Cards, starters, menus and the user's bubbles. */
+  --nl-surface-sheen: linear-gradient(160deg, rgb(255 255 255 / 0.55), transparent 55%);
+  --nl-card-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.7), 0 1px 2px 0 rgb(0 0 0 / 0.04), 0 12px 32px -18px rgb(0 0 0 / 0.18);
   --nl-tone-neutral-bg: var(--nl-surface-2);
   --nl-tone-neutral-fg: var(--nl-muted);
   --nl-tone-brand-bg: #e0e9fd;
@@ -46,23 +53,26 @@
 }
 @media (prefers-color-scheme: dark) {
   :where(:root:not([data-theme="light"])) {
-    --nl-bg: #18181b;
-    --nl-surface: #232327;
-    --nl-surface-2: #2c2c31;
-    --nl-fg: #f4f4f5;
-    --nl-muted: #a1a1aa;
-    --nl-subtle: #7a7a85;
-    --nl-border: #34343a;
-    --nl-border-strong: #45454d;
-    --nl-accent: #60a5fa;
-    --nl-accent-fg: #0b1220;
-    --nl-brand-fg: #93c5fd;
-    --nl-brand-soft: #2b4d8a;
-    --nl-focus: #60a5fa;
+    --nl-bg: #09090b;
+    --nl-surface: #18181b;
+    --nl-surface-2: #27272a;
+    --nl-fg: #fafafa;
+    --nl-muted: #d4d4d8;
+    --nl-subtle: #a1a1aa;
+    --nl-border: #27272a;
+    --nl-border-strong: #3f3f46;
+    --nl-accent: #a855f7;
+    --nl-accent-fg: #ffffff;
+    --nl-brand-fg: #d8b4fe;
+    --nl-brand-soft: #6b21a8;
+    --nl-focus: #c084fc;
     --nl-danger: #f87171;
     --nl-good: #4ade80;
     --nl-bad: #f87171;
-    --nl-card-shadow: 0 18px 40px -22px rgb(0 0 0 / 0.8);
+    --nl-glow: #d8b4fe;
+    --nl-glow-strong: #a855f7;
+    --nl-surface-sheen: linear-gradient(160deg, rgb(255 255 255 / 0.05), transparent 55%);
+    --nl-card-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.07), 0 18px 40px -22px rgb(0 0 0 / 0.8);
     --nl-tone-brand-bg: #1e2f52;
     --nl-tone-brand-fg: #93c5fd;
     --nl-tone-success-bg: #143522;
@@ -78,23 +88,26 @@
   }
 }
 :where(:root[data-theme="dark"]) {
-  --nl-bg: #18181b;
-  --nl-surface: #232327;
-  --nl-surface-2: #2c2c31;
-  --nl-fg: #f4f4f5;
-  --nl-muted: #a1a1aa;
-  --nl-subtle: #7a7a85;
-  --nl-border: #34343a;
-  --nl-border-strong: #45454d;
-  --nl-accent: #60a5fa;
-  --nl-accent-fg: #0b1220;
-  --nl-brand-fg: #93c5fd;
-  --nl-brand-soft: #2b4d8a;
-  --nl-focus: #60a5fa;
+  --nl-bg: #09090b;
+  --nl-surface: #18181b;
+  --nl-surface-2: #27272a;
+  --nl-fg: #fafafa;
+  --nl-muted: #d4d4d8;
+  --nl-subtle: #a1a1aa;
+  --nl-border: #27272a;
+  --nl-border-strong: #3f3f46;
+  --nl-accent: #a855f7;
+  --nl-accent-fg: #ffffff;
+  --nl-brand-fg: #d8b4fe;
+  --nl-brand-soft: #6b21a8;
+  --nl-focus: #c084fc;
   --nl-danger: #f87171;
   --nl-good: #4ade80;
   --nl-bad: #f87171;
-  --nl-card-shadow: 0 18px 40px -22px rgb(0 0 0 / 0.8);
+  --nl-glow: #d8b4fe;
+  --nl-glow-strong: #a855f7;
+  --nl-surface-sheen: linear-gradient(160deg, rgb(255 255 255 / 0.05), transparent 55%);
+  --nl-card-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.07), 0 18px 40px -22px rgb(0 0 0 / 0.8);
   --nl-tone-brand-bg: #1e2f52;
   --nl-tone-brand-fg: #93c5fd;
   --nl-tone-success-bg: #143522;
@@ -109,6 +122,11 @@
   --nl-tone-accent-fg: #c4b5fd;
 }
 
+/* Buttons take the page's font, not the browser's button font (13px Arial),
+   so their text lines up with the text around them. Zero specificity: any
+   rule that sets a font wins. */
+:where(button[class*="nl-"]) { font: inherit; }
+
 /* Generic chat shell */
 .nl-chat-shell {
   display: flex;
@@ -119,10 +137,21 @@
   min-height: 0;
   overflow: hidden;
   color: var(--nl-fg);
-  background-color: var(--nl-bg);
+  /* A soft glow falls from the top edge, behind the header. */
+  background: radial-gradient(100% 55% at 50% -8%, color-mix(in oklab, var(--nl-glow) 22%, transparent) 0%, transparent 70%), var(--nl-bg);
 }
+/* Fullscreen covers the viewport, above the page (and its fixed header),
+   with the thread centred at a readable width. */
 .nl-chat-shell[data-fullscreen="true"] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--nl-fullscreen-z, 1000);
+  width: auto;
   height: 100dvh;
+  border-radius: 0;
+}
+.nl-chat-shell[data-fullscreen="true"] > .nl-chat-shell-content:not([data-staged="true"]) {
+  max-width: var(--nl-content-max-width, 48rem);
 }
 .nl-chat-shell-content {
   display: flex;
@@ -190,6 +219,80 @@
 .nl-surface .nl-surface {
   border: 0;
   padding: 0;
+  background: none;
+  box-shadow: none;
+}
+/* A built-in's card is lit like the rest: a sheen, a bright top edge and
+   the pointer spotlight. */
+.nl-surface:not(.nl-surface .nl-surface) {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--nl-surface);
+  background-image: var(--nl-surface-sheen);
+  box-shadow: var(--nl-card-shadow);
+}
+
+/* The pointer spotlight (SpotlightFrame, useSpotlight). --nl-spot-x/y are
+   the pointer's position in the card, set by the component; the hue drifts
+   with how far across the window it is. A ring just inside the border
+   lights up where the pointer is near (coloured, with a white core), and a
+   soft wash spreads around that spot. No blur filter: the gradients are
+   soft on their own. */
+.nl-spotlight {
+  --nl-spot-size: 220px;
+  --nl-spot-hue: calc(var(--nl-spot-hue-base, 280) + var(--nl-spot-xp, 0) * var(--nl-spot-hue-spread, 300));
+  position: relative;
+  isolation: isolate;
+}
+.nl-spotlight::before,
+.nl-spotlight::after {
+  content: "";
+  position: absolute;
+  /* Inside the border, not on it: cards that clip their overflow would cut
+     a ring drawn over the border. */
+  inset: 0;
+  pointer-events: none;
+  border: 1.5px solid transparent;
+  border-radius: inherit;
+  mask: linear-gradient(transparent, transparent) padding-box, linear-gradient(white, white) border-box;
+  mask-composite: intersect;
+}
+.nl-spotlight::before {
+  background: radial-gradient(
+      calc(var(--nl-spot-size) * 0.75) calc(var(--nl-spot-size) * 0.75) at var(--nl-spot-x, -999px) var(--nl-spot-y, -999px),
+      hsl(var(--nl-spot-hue) 100% 70% / 0.95),
+      transparent 100%
+    )
+    border-box;
+}
+.nl-spotlight::after {
+  background: radial-gradient(
+      calc(var(--nl-spot-size) * 0.35) calc(var(--nl-spot-size) * 0.35) at var(--nl-spot-x, -999px) var(--nl-spot-y, -999px),
+      hsl(0 0% 100% / 0.9),
+      transparent 100%
+    )
+    border-box;
+}
+/* The wash stays inside the card and eases out well before its edge. */
+.nl-spotlight-glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle var(--nl-spot-size) at var(--nl-spot-x, -999px) var(--nl-spot-y, -999px),
+    hsl(var(--nl-spot-hue) 100% 60% / 0.14) 0%,
+    hsl(var(--nl-spot-hue) 100% 60% / 0.07) 30%,
+    hsl(var(--nl-spot-hue) 100% 60% / 0.025) 60%,
+    transparent 100%
+  );
+}
+/* One light per card: a surface inside another doesn't glow again. */
+.nl-spotlight .nl-spotlight::before,
+.nl-spotlight .nl-spotlight::after,
+.nl-spotlight .nl-spotlight > .nl-spotlight-glow {
+  display: none;
 }
 .nl-title,
 .nl-question {
@@ -1191,7 +1294,7 @@ textarea.nl-input {
 
 /* ── Cards ──────────────────────────────────────────────────────────── */
 .nl-card { position: relative; isolation: isolate; display: flex; min-width: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--nl-border); border-radius: 1rem; transition: border-color 200ms, background-color 200ms, translate 200ms; }
-.nl-card-standalone { background-image: linear-gradient(to bottom right, var(--nl-surface), var(--nl-bg)); box-shadow: var(--nl-card-shadow); }
+.nl-card-standalone { background-image: var(--nl-surface-sheen), linear-gradient(to bottom right, var(--nl-surface), var(--nl-bg)); box-shadow: var(--nl-card-shadow); }
 .nl-card-inset { background: color-mix(in srgb, var(--nl-surface-2) 40%, transparent); border-color: color-mix(in srgb, var(--nl-border) 60%, transparent); }
 .nl-card-linked:hover { border-color: var(--nl-border-strong); translate: 0 -1px; }
 .nl-card-linked:has(a:focus-visible) { outline: 2px solid var(--nl-focus); outline-offset: 2px; }
@@ -1335,7 +1438,7 @@ th[data-numeric] .nl-sort-button { flex-direction: row-reverse; }
 @keyframes nl-tick-in { from { opacity: 0; transform: translateY(100%); filter: blur(2px); } }
 .nl-steps-current { position: relative; display: block; min-width: 0; overflow: hidden; animation: nl-tick-in 350ms cubic-bezier(0.22, 1, 0.36, 1); }
 .nl-steps-current span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nl-steps-toggle { display: flex; flex-shrink: 0; align-items: center; gap: 0.25rem; border: 0; padding: 0; background: none; color: inherit; cursor: pointer; outline: none; }
+.nl-steps-toggle { display: flex; flex-shrink: 0; align-items: center; gap: 0.25rem; border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; outline: none; }
 .nl-steps-toggle::after { content: ""; position: absolute; inset: 0; border-radius: 0.375rem; }
 .nl-steps-more { font-size: 0.75rem; line-height: 1rem; color: var(--nl-subtle); font-variant-numeric: tabular-nums; }
 .nl-steps-chevron { width: 0.75rem; height: 0.75rem; color: var(--nl-subtle); transition: transform 200ms; }
@@ -1480,6 +1583,8 @@ th[data-numeric] .nl-sort-button { flex-direction: row-reverse; }
   border: 1px solid var(--nl-border);
   border-radius: 1rem;
   background: var(--nl-surface);
+  background-image: var(--nl-surface-sheen);
+  box-shadow: var(--nl-card-shadow);
   color: var(--nl-fg);
   font: inherit;
   font-size: 0.875rem;
@@ -1513,31 +1618,106 @@ th[data-numeric] .nl-sort-button { flex-direction: row-reverse; }
 .nl-outputs-item { width: 100%; min-width: 0; }
 .nl-outputs-empty { display: flex; height: 100%; align-items: center; justify-content: center; color: var(--nl-muted); font-size: 0.875rem; line-height: 1.25rem; text-align: center; }
 
-/* AssistantPanel's default thread. */
-.nl-messages {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: calc(var(--nl-space, 1rem) * 0.75);
-  overflow-y: auto;
-  padding: var(--nl-space, 1rem);
+/* AssistantPanel's default thread (AssistantThread): the user's messages as
+   lit bubbles at the end, the assistant's replies as open text. */
+.nl-thread { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.nl-messages { flex: 1; min-height: 0; margin-block: 0.5rem; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--nl-surface-2) transparent; }
+.nl-messages-inner { display: flex; flex-direction: column; gap: 0.5rem; padding-inline: 0.75rem; }
+.nl-message { display: flex; min-width: 0; flex-direction: column; gap: 0.5rem; color: var(--nl-fg); font-size: 0.875rem; line-height: 1.25rem; }
+.nl-turn { display: flex; width: fit-content; max-width: 100%; min-width: 0; flex-direction: column; gap: 0.25rem; margin-block: 0.25rem; }
+.nl-turn[data-role="user"] { align-self: flex-end; align-items: flex-end; }
+.nl-turn[data-role="user"][data-editing="true"] { width: 100%; }
+.nl-turn[data-role="assistant"] { align-self: stretch; width: auto; padding-inline: 0.5rem; }
+.nl-bubble { max-width: 100%; min-width: 0; border: 1px solid var(--nl-border); border-radius: 1rem 1rem 0.375rem 1rem; padding: 0.375rem 0.75rem; background: var(--nl-surface); background-image: var(--nl-surface-sheen); box-shadow: var(--nl-card-shadow); }
+.nl-bubble > p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nl-turn-actions { display: flex; align-items: center; gap: 0.5rem; }
+.nl-turn-action { display: inline-flex; width: 1.5rem; height: 1.5rem; align-items: center; justify-content: center; padding: 0; border: 0; background: none; color: var(--nl-subtle); cursor: pointer; transition: color 150ms, scale 150ms; }
+.nl-turn-action:hover { color: var(--nl-fg); scale: 1.1; }
+.nl-turn-action:focus-visible { outline: 2px solid var(--nl-focus); outline-offset: 2px; border-radius: 4px; }
+.nl-turn-action-icon { width: 1rem; height: 1rem; }
+.nl-turn-edit { display: flex; width: 100%; flex-direction: column; gap: 0.5rem; }
+.nl-turn-edit-input { min-height: 3.75rem; width: 100%; resize: none; border: 1px solid var(--nl-border); border-radius: 0.75rem; padding: 0.5rem; background: var(--nl-bg); color: var(--nl-fg); font: inherit; font-size: 0.875rem; outline: none; }
+.nl-turn-edit-input:focus { border-color: var(--nl-border-strong); }
+.nl-turn-edit-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.nl-turn-edit-cancel,
+.nl-turn-edit-send { height: 1.75rem; border-radius: 0.5rem; padding: 0 0.625rem; font: inherit; font-size: 0.75rem; cursor: pointer; }
+.nl-turn-edit-cancel { border: 1px solid var(--nl-border); background: transparent; color: var(--nl-muted); }
+.nl-turn-edit-cancel:hover { background: var(--nl-surface-2); }
+.nl-turn-edit-send { border: 0; background: var(--nl-accent); color: var(--nl-accent-fg); }
+.nl-turn-edit-send:disabled { opacity: 0.5; cursor: default; }
+.nl-turn-mentions { display: flex; max-width: 100%; flex-wrap: wrap; justify-content: flex-end; gap: 0.375rem; align-self: flex-end; }
+.nl-turn-files { width: fit-content; max-width: 100%; }
+.nl-turn-files[data-role="user"] { align-self: flex-end; }
+.nl-turn-tool { min-width: 0; }
+.nl-message .nl-typing-dots { margin-top: 0.25rem; }
+.nl-scroll-latest { position: absolute; bottom: 0.5rem; left: 50%; display: flex; width: 2rem; height: 2rem; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--nl-border); border-radius: 999px; background: var(--nl-surface); background-image: var(--nl-surface-sheen); box-shadow: var(--nl-card-shadow); color: var(--nl-fg); cursor: pointer; translate: -50% 0; }
+.nl-scroll-latest:hover { background-color: var(--nl-surface-2); }
+.nl-scroll-latest-icon { width: 1rem; height: 1rem; }
+
+/* The assistant's avatar: a spark on a lit disc in the glow colours. */
+.nl-avatar { position: relative; display: inline-flex; width: 1.75rem; height: 1.75rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 999px; background: radial-gradient(circle at 30% 25%, color-mix(in oklab, var(--nl-glow) 55%, var(--nl-surface)) 0%, color-mix(in oklab, var(--nl-glow-strong) 35%, var(--nl-bg)) 70%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 4px 12px -4px color-mix(in oklab, var(--nl-glow-strong) 60%, transparent); color: #ffffff; }
+.nl-avatar[data-size="lg"] { width: 6rem; height: 6rem; }
+.nl-avatar-mark { width: 60%; height: 60%; fill: currentColor; }
+.nl-brand { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.nl-brand-name { overflow: hidden; color: var(--nl-fg); font-size: 1rem; font-weight: 600; letter-spacing: -0.015em; text-overflow: ellipsis; white-space: nowrap; }
+/* The halo behind the empty state's picture. */
+.nl-empty-hero { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; }
+.nl-empty-hero::before { content: ""; position: absolute; inset: -4rem; z-index: -1; border-radius: 999px; background: radial-gradient(circle, color-mix(in oklab, var(--nl-glow) 26%, transparent) 0%, transparent 65%); pointer-events: none; }
+/* Text that fades from the body colour into the glow, e.g. the assistant's
+   name in a greeting: `title: <>Hi, I'm <span className="nl-gradient-text">Ada</span></>`. */
+.nl-gradient-text { background: linear-gradient(90deg, var(--nl-fg) 0%, var(--nl-glow) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Markdown: the assistant's replies and quiz text. Code colours are
+   --nl-code-* variables, set from the tones; override any of them. */
+:where(:root) {
+  --nl-code-bg: var(--nl-bg);
+  --nl-code-keyword: var(--nl-tone-accent-fg);
+  --nl-code-string: var(--nl-tone-success-fg);
+  --nl-code-number: var(--nl-tone-info-fg);
+  --nl-code-function: var(--nl-tone-brand-fg);
+  --nl-code-type: var(--nl-tone-warning-fg);
+  --nl-code-property: var(--nl-tone-info-fg);
+  --nl-code-comment: var(--nl-subtle);
+  --nl-code-punctuation: var(--nl-muted);
 }
-.nl-message {
-  max-width: 85%;
-  border-radius: var(--nl-radius, 0.75rem);
-  padding: 0.5rem 0.75rem;
-  background: var(--nl-surface);
-  color: var(--nl-fg);
-}
-.nl-message[data-role='user'] {
-  align-self: flex-end;
-  background: var(--nl-accent);
-  color: var(--nl-accent-fg);
-}
-.nl-message p {
-  margin: 0;
-  white-space: pre-wrap;
-}
+.nl-markdown { min-width: 0; line-height: 1.6; overflow-wrap: anywhere; }
+/* Body copy a step softer than headings and bold, so long replies glare less. */
+.nl-markdown :where(p, li) { color: var(--nl-muted); }
+.nl-markdown-inline { display: inline; }
+.nl-markdown > :first-child { margin-top: 0; }
+.nl-markdown > :last-child { margin-bottom: 0; }
+.nl-markdown :where(p, ul, ol, blockquote, pre, hr, .nl-markdown-table, h1, h2, h3, h4, h5, h6) { margin: 0.75rem 0; }
+.nl-markdown :where(p:has(+ :is(ul, ol))) { margin-bottom: 0.375rem; }
+.nl-markdown :where(h1, h2, h3, h4, h5, h6) { margin-top: 0.9em; line-height: 1.3; font-weight: 600; }
+.nl-markdown :where(h1) { font-size: 1.25em; }
+.nl-markdown :where(h2) { font-size: 1.125em; }
+.nl-markdown :where(h3, h4, h5, h6) { font-size: 1em; }
+.nl-markdown :where(ul, ol) { padding-left: 1.375em; }
+.nl-markdown :where(li + li) { margin-top: 0.25em; }
+.nl-markdown :where(li > p) { margin: 0.25em 0; }
+.nl-markdown :where(li > input[type="checkbox"]) { margin: 0 0.4em 0 0; vertical-align: middle; }
+.nl-markdown :where(a) { color: var(--nl-brand-fg); text-decoration: underline; text-underline-offset: 2px; }
+.nl-markdown :where(strong) { font-weight: 600; color: var(--nl-fg); }
+.nl-markdown :where(blockquote) { border-left: 3px solid var(--nl-border-strong); padding-left: 0.75em; color: var(--nl-muted); }
+.nl-markdown :where(hr) { border: 0; border-top: 1px solid var(--nl-border); }
+.nl-markdown :where(img) { max-width: 100%; height: auto; border-radius: calc(var(--nl-radius) * 0.6); }
+.nl-markdown :where(code) { font-family: var(--nl-mono); font-size: 0.875em; }
+.nl-markdown :where(:not(pre) > code) { border-radius: 0.3rem; padding: 0.1em 0.35em; background: var(--nl-surface-2); box-shadow: inset 0 0 0 1px var(--nl-border); font-size: 0.86em; color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.nl-markdown :where(pre) { overflow-x: auto; border: 1px solid var(--nl-border); border-radius: calc(var(--nl-radius) * 0.8); padding: 0.625rem 0.75rem; background: var(--nl-code-bg); color: var(--nl-fg); line-height: 1.5; white-space: pre; }
+.nl-markdown :where(pre code) { font-size: 0.8125rem; }
+.nl-markdown-table { overflow-x: auto; max-width: 100%; }
+.nl-markdown :where(table) { border-collapse: collapse; font-size: 0.875em; font-variant-numeric: tabular-nums; }
+.nl-markdown :where(th, td) { border-bottom: 1px solid var(--nl-border); padding: 0.35em 0.75em 0.35em 0; text-align: left; white-space: nowrap; }
+.nl-markdown :where(th) { font-weight: 600; color: var(--nl-muted); }
+.nl-markdown :where(.th-keyword, .th-command, .th-selector) { color: var(--nl-code-keyword); }
+.nl-markdown :where(.th-string, .th-inserted, .th-tag) { color: var(--nl-code-string); }
+.nl-markdown :where(.th-number, .th-literal) { color: var(--nl-code-number); }
+.nl-markdown :where(.th-function, .th-heading, .th-link) { color: var(--nl-code-function); }
+.nl-markdown :where(.th-type, .th-variable, .th-code-inline) { color: var(--nl-code-type); }
+.nl-markdown :where(.th-property, .th-attr) { color: var(--nl-code-property); }
+.nl-markdown :where(.th-comment, .th-meta) { color: var(--nl-code-comment); font-style: italic; }
+.nl-markdown :where(.th-operator) { color: var(--nl-code-punctuation); }
+.nl-markdown :where(.th-deleted) { color: var(--nl-bad); }
 
 /* AssistantInspector: a developer panel, in a fixed corner. */
 .nl-inspector-toggle,
@@ -1553,7 +1733,10 @@ th[data-numeric] .nl-sort-button { flex-direction: row-reverse; }
   border-radius: 0.5rem;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 }
+/* The closed button stays under an open AssistantSheet (z-index 900), so
+   it never covers the sheet's message box; the open inspector is on top. */
 .nl-inspector-toggle {
+  z-index: calc(var(--nl-sheet-z, 900) - 1);
   padding: 0.375rem 0.625rem;
   cursor: pointer;
 }
@@ -1923,6 +2106,71 @@ th[data-numeric] .nl-sort-button { flex-direction: row-reverse; }
   stroke-width: 2.2;
 }
 
+/* The box's ring: a gradient border lit from the top left in the glow
+   colours, a soft glow under the box; brighter, with a halo, while typing. */
+.nl-composer-box {
+  border: 1px solid transparent;
+  border-radius: 1rem;
+  background:
+    linear-gradient(180deg, var(--nl-surface) 0%, var(--nl-bg) 100%) padding-box,
+    linear-gradient(
+        135deg,
+        color-mix(in oklab, var(--nl-glow) 85%, transparent) 0%,
+        color-mix(in oklab, var(--nl-glow-strong) 30%, transparent) 35%,
+        color-mix(in oklab, var(--nl-fg) 6%, transparent) 70%,
+        color-mix(in oklab, var(--nl-glow-strong) 25%, transparent) 100%
+      )
+      border-box;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--nl-fg) 4%, transparent),
+    0 8px 20px -10px color-mix(in oklab, var(--nl-glow-strong) 45%, transparent);
+  transition: box-shadow 0.2s ease, background 0.2s ease;
+}
+.nl-composer-box:focus-within {
+  border-color: transparent;
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--nl-glow) 3%, var(--nl-surface)) 0%, var(--nl-bg) 100%) padding-box,
+    linear-gradient(
+        135deg,
+        var(--nl-glow) 0%,
+        color-mix(in oklab, var(--nl-glow-strong) 60%, transparent) 40%,
+        color-mix(in oklab, var(--nl-glow-strong) 15%, transparent) 75%,
+        color-mix(in oklab, var(--nl-glow) 50%, transparent) 100%
+      )
+      border-box;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--nl-fg) 5%, transparent),
+    0 0 0 3px color-mix(in oklab, var(--nl-glow-strong) 12%, transparent),
+    0 10px 24px -10px color-mix(in oklab, var(--nl-glow-strong) 60%, transparent);
+}
+/* The "/" in the hint, drawn as a key in the glow colour. */
+.nl-composer-key {
+  border-color: color-mix(in oklab, var(--nl-glow-strong) 28%, transparent);
+  background: color-mix(in oklab, var(--nl-glow-strong) 12%, transparent);
+  color: var(--nl-glow);
+}
+/* Send: a lit key once there's something to send; tinted (not faded)
+   while empty. */
+.nl-composer-send {
+  background: linear-gradient(180deg, var(--nl-glow) 0%, var(--nl-glow-strong) 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--nl-fg) 35%, transparent),
+    0 4px 10px -3px color-mix(in oklab, var(--nl-glow-strong) 60%, transparent);
+  transition: filter 0.15s, transform 0.1s, box-shadow 0.15s;
+}
+.nl-composer-send:hover:not(:disabled) { filter: brightness(1.08); }
+.nl-composer-send:active:not(:disabled) { transform: translateY(1px); }
+.nl-composer-send:focus-visible { outline: 2px solid var(--nl-glow); outline-offset: 2px; }
+.nl-composer-send:disabled {
+  opacity: 1;
+  background: color-mix(in oklab, var(--nl-glow-strong) 12%, transparent);
+  color: color-mix(in oklab, var(--nl-glow) 75%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--nl-glow-strong) 22%, transparent);
+  filter: none;
+  transform: none;
+}
+
 /* The `/` and `@` menu, above the box. */
 .nl-composer-menu {
   position: absolute;
@@ -1940,6 +2188,7 @@ th[data-numeric] .nl-sort-button { flex-direction: row-reverse; }
   border: 1px solid var(--nl-border);
   border-radius: 1rem;
   background: var(--nl-surface);
+  background-image: var(--nl-surface-sheen);
   box-shadow: var(--nl-card-shadow);
 }
 .nl-menu-row {
@@ -2467,4 +2716,104 @@ th[data-numeric] .nl-sort-button { flex-direction: row-reverse; }
   @media (prefers-reduced-motion: reduce) { .nl-timeline-fill { transition: none; } }
   /* Under the header row on a narrow viewer. */
   @media (max-width: 640px) { .nl-artifact .nl-timeline { order: 3; flex-basis: 100%; } }
+}
+
+/* A page in the thread (artifactCard): a lit card that opens it in a dialog. */
+.nl-artifact-card { display: flex; width: 100%; min-width: 0; align-items: center; gap: 0.75rem; padding: 0.75rem; border: 1px solid var(--nl-border); border-radius: 1rem; background: var(--nl-surface); background-image: var(--nl-surface-sheen); box-shadow: var(--nl-card-shadow); color: var(--nl-fg); font: inherit; text-align: left; cursor: pointer; transition: border-color 150ms; }
+.nl-artifact-card:hover { border-color: var(--nl-border-strong); }
+.nl-artifact-card:focus-visible { outline: 2px solid var(--nl-focus); outline-offset: 2px; }
+.nl-artifact-card-text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 0.125rem; }
+.nl-artifact-card-name { overflow-wrap: anywhere; font-size: 0.875rem; font-weight: 600; line-height: 1.25rem; }
+.nl-artifact-card-meta { color: var(--nl-muted); font-size: 0.75rem; line-height: 1rem; }
+.nl-artifact-card-chevron { width: 1rem; height: 1rem; flex-shrink: 0; color: var(--nl-subtle); }
+/* The page opened over the app. */
+.nl-artifact-dialog { width: min(1100px, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); margin: auto; padding: 0; border: 1px solid var(--nl-border); border-radius: 1rem; background: var(--nl-bg); box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.6); color: var(--nl-fg); overflow: hidden; }
+.nl-artifact-dialog::backdrop { background: rgb(0 0 0 / 0.55); backdrop-filter: blur(3px); }
+.nl-artifact-dialog-body { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.5rem; max-height: calc(100dvh - 2rem); overflow: auto; }
+.nl-artifact-dialog-close { display: flex; width: 2rem; height: 2rem; flex-shrink: 0; align-items: center; justify-content: center; align-self: flex-end; padding: 0; border: 0; border-radius: 0.5rem; background: none; color: var(--nl-muted); cursor: pointer; }
+.nl-artifact-dialog-close:hover { background: var(--nl-surface-2); color: var(--nl-fg); }
+.nl-artifact-dialog-close:focus-visible { outline: 2px solid var(--nl-focus); outline-offset: 2px; }
+.nl-artifact-dialog .nl-artifact { border: 0; box-shadow: none; background: none; }
+/* CodeWalkthrough: a code walkthrough played step by step. */
+.nl-walkthrough { container-type: inline-size; display: flex; min-width: 0; flex-direction: column; gap: 1rem; padding: 1rem; border: 1px solid var(--nl-border); border-radius: 1rem; background: var(--nl-surface); background-image: var(--nl-surface-sheen); box-shadow: var(--nl-card-shadow); color: var(--nl-fg); }
+.nl-stage-walkthrough { flex: 1; min-width: 0; height: 100%; min-height: 0; overflow-y: auto; border: 0; border-radius: 0; background: var(--nl-bg); box-shadow: none; padding: 1.25rem 1.5rem; }
+.nl-walkthrough-top { display: flex; align-items: flex-start; gap: 0.75rem; }
+.nl-walkthrough-eyebrow { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--nl-subtle); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.nl-walkthrough-kind { color: var(--nl-tone-success-fg); }
+.nl-walkthrough-close { display: flex; width: 2rem; height: 2rem; flex-shrink: 0; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--nl-border); border-radius: 0.5rem; background: none; color: var(--nl-muted); cursor: pointer; }
+.nl-walkthrough-close:hover { background: var(--nl-surface-2); color: var(--nl-fg); }
+.nl-walkthrough-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1.5rem; }
+.nl-walkthrough-title { min-width: 0; }
+.nl-walkthrough-count { margin: 0; color: var(--nl-subtle); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.nl-walkthrough-label { margin: 0.25rem 0 0; overflow-wrap: anywhere; font-family: var(--nl-mono); font-size: 1.125rem; font-weight: 600; }
+.nl-walkthrough-progress { display: flex; gap: 0.375rem; }
+.nl-walkthrough-progress > span { width: 1.5rem; height: 0.25rem; border-radius: 999px; background: var(--nl-surface-2); transition: background-color 300ms; }
+.nl-walkthrough-progress > span[data-state="done"] { background: color-mix(in oklab, var(--nl-tone-success-fg) 45%, transparent); }
+.nl-walkthrough-progress > span[data-state="current"] { background: var(--nl-tone-success-fg); }
+.nl-walkthrough-body { display: grid; gap: 1rem; }
+@container (min-width: 44rem) { .nl-walkthrough-body { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.5rem; } }
+.nl-walkthrough-left, .nl-walkthrough-right { display: flex; min-width: 0; flex-direction: column; gap: 0.5rem; }
+.nl-walkthrough-section { margin: 0.25rem 0 0; color: var(--nl-subtle); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.nl-walkthrough-size { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.nl-walkthrough-code { margin: 0; overflow-x: auto; padding: 0.5rem 0; border: 1px solid var(--nl-border); border-radius: 0.75rem; background: var(--nl-code-bg, var(--nl-bg)); font-family: var(--nl-mono); font-size: 0.8125rem; line-height: 1.6; }
+.nl-walkthrough-code code { display: flex; min-width: fit-content; flex-direction: column; }
+.nl-walkthrough-line { display: flex; gap: 0.75rem; padding: 0 0.75rem 0 0; border-left: 2px solid transparent; color: var(--nl-subtle); transition: background-color 200ms, color 200ms; }
+.nl-walkthrough-line[data-state="run"] { color: var(--nl-muted); }
+.nl-walkthrough-line[data-state="current"] { border-left-color: var(--nl-tone-success-fg); background: color-mix(in oklab, var(--nl-tone-success-fg) 12%, transparent); color: var(--nl-fg); }
+.nl-walkthrough-line-number { width: 2rem; flex-shrink: 0; color: var(--nl-subtle); opacity: 0.6; text-align: right; user-select: none; }
+.nl-walkthrough-line-text { white-space: pre; }
+.nl-walkthrough-steps { display: flex; flex-direction: column; gap: 0.125rem; padding: 0.375rem; border: 1px solid var(--nl-border); border-radius: 0.75rem; background: var(--nl-surface); }
+.nl-walkthrough-step { display: flex; align-items: center; gap: 0.625rem; padding: 0.375rem 0.5rem; border: 0; border-radius: 0.5rem; background: none; color: var(--nl-muted); font: inherit; font-size: 0.8125rem; text-align: left; cursor: pointer; }
+.nl-walkthrough-step:hover { background: var(--nl-surface-2); color: var(--nl-fg); }
+.nl-walkthrough-step[aria-current="step"] { background: color-mix(in oklab, var(--nl-tone-success-fg) 12%, transparent); color: var(--nl-fg); }
+.nl-walkthrough-step:focus-visible { outline: 2px solid var(--nl-focus); outline-offset: 1px; }
+.nl-walkthrough-step-mark { display: flex; width: 1.25rem; height: 1.25rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 999px; background: var(--nl-surface-2); font-size: 0.6875rem; font-variant-numeric: tabular-nums; }
+.nl-walkthrough-step[data-done] .nl-walkthrough-step-mark,
+.nl-walkthrough-step[aria-current="step"] .nl-walkthrough-step-mark { background: var(--nl-tone-success-bg); color: var(--nl-tone-success-fg); }
+.nl-walkthrough-step-label { min-width: 0; overflow: hidden; font-family: var(--nl-mono); text-overflow: ellipsis; white-space: nowrap; }
+.nl-walkthrough-note { margin: 0; color: var(--nl-fg); font-size: 0.9375rem; line-height: 1.5; }
+.nl-walkthrough-table { overflow-x: auto; border: 1px solid var(--nl-border); border-radius: 0.75rem; }
+.nl-walkthrough-table table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.nl-walkthrough-table th, .nl-walkthrough-table td { padding: 0.375rem 0.75rem; border-bottom: 1px solid var(--nl-border); text-align: left; white-space: nowrap; }
+.nl-walkthrough-table th { color: var(--nl-muted); font-weight: 600; }
+.nl-walkthrough-table tr:last-child td { border-bottom: 0; }
+.nl-walkthrough-table tr[data-highlight] td { background: color-mix(in oklab, var(--nl-tone-success-fg) 14%, transparent); color: var(--nl-fg); }
+.nl-walkthrough-table td[data-null] { color: var(--nl-subtle); font-style: italic; }
+.nl-walkthrough-empty { color: var(--nl-subtle); text-align: center; }
+.nl-walkthrough-nav { display: flex; justify-content: space-between; gap: 0.5rem; }
+.nl-walkthrough-button { display: inline-flex; align-items: center; gap: 0.25rem; height: 2rem; padding: 0 0.75rem; border: 1px solid var(--nl-border); border-radius: 0.5rem; background: none; color: var(--nl-fg); font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.nl-walkthrough-button[data-primary] { border-color: transparent; background: var(--nl-tone-success-bg); color: var(--nl-tone-success-fg); }
+.nl-walkthrough-button:disabled { opacity: 0.4; cursor: default; }
+.nl-walkthrough-button:focus-visible { outline: 2px solid var(--nl-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .nl-walkthrough-line, .nl-walkthrough-progress > span { transition: none; } }
+
+/* Assistant sheet: the panel in a native <dialog> that slides in from the
+   right, or from the bottom on a phone, opened by a floating button. Not
+   transformed while open, so a fullscreen chat inside still covers the
+   viewport. */
+.nl-sheet { position: fixed; z-index: var(--nl-sheet-z, 900); margin: 0; padding: 0; max-width: none; max-height: none; border: 0 solid var(--nl-border); background: var(--nl-bg); color: var(--nl-fg); box-shadow: 0 24px 64px -16px rgb(0 0 0 / 0.45); overflow: hidden; overscroll-behavior: contain; }
+.nl-sheet:not([open]) { display: none; }
+.nl-sheet[open] { display: flex; flex-direction: column; }
+.nl-sheet > .nl-chat-shell { flex: 1; min-height: 0; }
+.nl-sheet[data-side="right"] { inset: 0 0 0 auto; width: min(var(--nl-sheet-width, 26rem), 100vw); height: 100dvh; border-left-width: 1px; animation: nl-sheet-from-right 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.nl-sheet[data-side="bottom"] { inset: auto 0 0 0; width: 100%; height: var(--nl-sheet-height, 92dvh); padding-bottom: env(safe-area-inset-bottom); border-top-width: 1px; border-radius: 1rem 1rem 0 0; animation: nl-sheet-from-bottom 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); transition: height 0.2s ease; }
+.nl-sheet[data-dragging="true"] { transition: none; }
+.nl-sheet::backdrop { background: rgb(0 0 0 / 0.5); backdrop-filter: blur(2px); }
+.nl-sheet-handle { display: flex; flex: none; align-items: center; justify-content: center; height: 1.25rem; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }
+.nl-sheet-handle::before { content: ""; width: 2.5rem; height: 0.3rem; border-radius: 999px; background: var(--nl-border-strong); }
+.nl-sheet-handle:active { cursor: grabbing; }
+.nl-sheet-handle:focus-visible { outline: 2px solid var(--nl-focus); outline-offset: -2px; }
+.nl-sheet-launcher { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); z-index: var(--nl-sheet-z, 900); display: flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; padding: 0; border: 0; border-radius: 999px; background: none; box-shadow: 0 10px 30px -8px color-mix(in oklab, var(--nl-glow) 60%, transparent); cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.nl-sheet-launcher > .nl-avatar { width: 100%; height: 100%; }
+.nl-sheet-launcher:hover { transform: translateY(-1px); box-shadow: 0 14px 36px -8px color-mix(in oklab, var(--nl-glow) 75%, transparent); }
+.nl-sheet-launcher:focus-visible { outline: 2px solid var(--nl-focus); outline-offset: 3px; }
+/* A reply streaming while the sheet is closed. */
+.nl-sheet-launcher[data-streaming="true"]::after { content: ""; position: absolute; top: 0.2rem; right: 0.2rem; width: 0.6rem; height: 0.6rem; border: 2px solid var(--nl-bg); border-radius: 999px; background: var(--nl-accent); animation: nl-sheet-pulse 1.2s ease-in-out infinite; }
+/* On a phone a result fills the chat window in the thread's place. */
+.nl-chat-shell-thread[data-mobile="true"] ~ .nl-stage-walkthrough { padding: 0.75rem; }
+@keyframes nl-sheet-from-right { from { translate: 100% 0; } }
+@keyframes nl-sheet-from-bottom { from { translate: 0 100%; } }
+@keyframes nl-sheet-pulse { 50% { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) {
+  .nl-sheet, .nl-sheet-launcher, .nl-sheet-launcher[data-streaming="true"]::after { animation: none; transition: none; }
 }

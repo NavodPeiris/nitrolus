@@ -5,13 +5,19 @@ type FetchHandler = (request: Request) => Promise<Response>;
 /** A Node request that a body parser (express.json, Nest) may have read. */
 type NodeRequest = IncomingMessage & { body?: unknown; originalUrl?: string };
 
-async function readBody(req: NodeRequest): Promise<string | undefined> {
+/** The body as the client sent it: bytes stay bytes (a file upload is
+ * multipart binary), a parser's string stays a string, and a parsed object
+ * goes back to JSON. */
+async function readBody(req: NodeRequest): Promise<string | Uint8Array<ArrayBuffer> | undefined> {
   if (req.method === 'GET' || req.method === 'HEAD') return undefined;
-  if (req.body !== undefined)
-    return typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+  if (req.body !== undefined) {
+    if (typeof req.body === 'string') return req.body;
+    if (req.body instanceof Uint8Array) return new Uint8Array(req.body);
+    return JSON.stringify(req.body);
+  }
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(Buffer.from(chunk));
-  return Buffer.concat(chunks).toString('utf8');
+  return new Uint8Array(Buffer.concat(chunks));
 }
 
 /**

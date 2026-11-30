@@ -10,9 +10,10 @@ import { shouldContinueAfterHumanTools } from '../client/chat-state.js';
 import { getChatReadables } from '../client/readables.js';
 import type { Manifest } from '../core/manifest.js';
 import { chatTitle, readSuggestions, type ChatSuggestion } from '../client/suggestions.js';
-import { chatTransport, loadHistory, type ChatTransportOptions } from '../client/transport.js';
+import { chatTransport, loadHistory, loadMentions, type ChatTransportOptions } from '../client/transport.js';
 import { useAssistantChat, type AssistantChatOptions, type AssistantFailure } from './assistant.js';
-import type { ComposerCommand } from './composer-input.js';
+import { INPUT_COLLECTION_TOOL_NAMES } from '../builtins/tools.js';
+import type { ComposerCommand, ComposerMention } from './composer-input.js';
 import { useComposerState, type ComposerState } from './composer-state.js';
 import { requestLog } from './request-log.js';
 import { useChatSession } from './session.js';
@@ -69,6 +70,10 @@ export interface AssistantOptions<M extends UIMessage>
   /** The `/` commands (default: the manifest's): `prefill` and starters pick
    * one by its name. */
   commands?: ComposerCommand[];
+  /** What `@` can attach to a message (items on the page, files, lessons):
+   * picked ones go with the message (`metadata.mentions`), and `createChat`
+   * tells the model about them. Without it, `@` is just text. */
+  mentions?: ComposerMention[] | 'server';
   /** Files: checked and read against `policy`, uploaded (`upload`, with the
    * chat's id) before the turn goes out; `toolChoice` is the tool a turn
    * with files runs when no command is picked. */
@@ -77,6 +82,9 @@ export interface AssistantOptions<M extends UIMessage>
     fileType?: (file: File) => string | undefined;
     upload?: (file: File, chatId: string) => Promise<{ url: string }>;
     onUploaded?: (url: string, blob: Blob, part: FilePart) => void;
+    /** Where to show a sent file from its part's URL, e.g. an `attachment:`
+     * reference served by `createChat` (`chatAttachments(api)` sets both). */
+    fileUrl?: (url: string) => string;
     toolChoice?: string;
   };
   /** Each streamed data part. `data-suggestion` parts also fill
@@ -139,9 +147,21 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
   const { tools } = options;
   const fromManifest = useMemo(
     () => ({
-      humans: new Set(tools?.tools.filter((tool) => tool.execution === 'human').map((tool) => tool.name)),
+      // With the question tools every createChat chat has: an answer to one continues the turn.
+      humans: new Set([...INPUT_COLLECTION_TOOL_NAMES, ...(tools?.tools.filter((tool) => tool.execution === 'human').map((tool) => tool.name) ?? [])]),
       commands: (tools?.tools ?? []).flatMap((tool): ComposerCommand[] =>
-        tool.command ? [{ name: tool.name, label: `/${tool.command.slash}` }] : [],
+        tool.command
+          ? [
+              {
+                name: tool.name,
+                label: `/${tool.command.slash}`,
+                description: tool.command.hint,
+                iconName: tool.command.icon,
+                tone: tool.command.tone,
+                component: tool.ui?.component,
+              },
+            ]
+          : [],
       ),
     }),
     [tools],
@@ -149,6 +169,29 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
   const commands = options.commands ?? fromManifest.commands;
 
   const titleRef = session.chatTitleRef;
+  // `mentions: 'server'`: what `@` offers comes from createChat's
+  // `mentions.list`, for this page; loaded again when the chat changes.
+  const [listed, setListed] = useState<ComposerMention[]>();
+  useEffect(() => {
+    if (options.mentions !== 'server') return;
+    let live = true;
+    void (async () => {
+      try {
+        const { headers: given } = latest.current;
+        const items = await loadMentions(latest.current.api, latest.current.context?.(), {
+          headers: typeof given === 'function' ? await given() : (given ?? {}),
+        });
+        if (live) setListed(items);
+      } catch {
+        if (live) setListed(undefined);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+    // The page is read when it loads; the chat key marks a new page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options.mentions === 'server', options.api, chatKey]);
   const [requests] = useState(() => requestLog());
   const headers = async () => {
     const { headers: given } = latest.current;
@@ -305,6 +348,8 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
     tools,
     /** The `/` commands, for the message box. */
     commands,
+    /** What `@` can attach (`mentions`). */
+    mentionOptions: options.mentions === 'server' ? listed : options.mentions,
     /** The chat's title (its first message's start, or a history entry's). */
     title: () => titleRef.current,
     /** Messages that were complete when the conversation was seeded: they
@@ -312,6 +357,10 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
     staticMessageIds: session.staticMessageIds,
     composer,
     suggestions,
+    /** Files can be attached: `attachments` is set. */
+    canAttach: !!options.attachments,
+    /** Where to show a sent file (`attachments.fileUrl`, else as it is). */
+    fileUrl: (url: string) => latest.current.attachments?.fileUrl?.(url) ?? url,
     /** The tool the last turn forced, if any. */
     lastToolChoice,
     /** The box takes typing (sending also waits for a reply to finish). */

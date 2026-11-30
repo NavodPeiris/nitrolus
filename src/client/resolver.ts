@@ -1,3 +1,4 @@
+import { inputCollectionManifest } from '../builtins/tools.js';
 import type { Manifest, ManifestTool } from '../core/manifest.js';
 import { labelFor, toolStatus, type ToolStatus } from '../core/status.js';
 import { fillTemplate, readPath } from '../core/template.js';
@@ -77,7 +78,8 @@ export function createToolResolver(
     labels?: Record<string, (call: { status: ToolStatus; input: unknown; output: unknown }) => string | undefined>;
   } = {},
 ) {
-  const tools = new Map<string, ManifestTool>(manifest.tools.map((tool) => [tool.name, tool]));
+  // The question tools every createChat chat has, unless the manifest says otherwise.
+  const tools = new Map<string, ManifestTool>([...inputCollectionManifest(), ...manifest.tools].map((tool) => [tool.name, tool]));
 
   /** The call a part describes, or undefined if it isn't a tool part. */
   function callOf(

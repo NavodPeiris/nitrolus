@@ -378,6 +378,8 @@ export interface MessageComposerProps<C extends ComposerCommandItem, M extends C
   mentionLook?: (mention: M) => MentionLook;
   /** Next steps after a reply, as chips above the box. */
   suggestions?: SuggestionChip[];
+  /** Whether files can be attached (the button, drag and drop). Default true. */
+  attach?: boolean;
   /** The file picker's `accept`; files are checked when the turn goes out. */
   accept?: string;
   /** The box's accessible name. */
@@ -407,6 +409,7 @@ export function MessageComposer<C extends ComposerCommandItem, M extends Compose
   sameMention = sameById,
   mentionLook = noLook,
   suggestions,
+  attach = true,
   accept,
   label = 'Message',
   hint = {},
@@ -436,8 +439,8 @@ export function MessageComposer<C extends ComposerCommandItem, M extends Compose
     focusInput,
   });
   const snippetInput = useComposerSnippets({ value, onChange, onSnippetAdd: composer.addSnippet, focusInput });
-  const { isDraggingOver, dropHandlers } = useFileDrop(allowed, composer.addFile);
-  const canSubmit = allowed && !streaming && (!!value.trim() || snippets.length > 0);
+  const { isDraggingOver, dropHandlers } = useFileDrop(allowed && attach, composer.addFile);
+  const canSubmit = allowed && !streaming && (!!value.trim() || snippets.length > 0 || composer.files.length > 0);
   const withMentions = !!mentionOptions;
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -547,19 +550,21 @@ export function MessageComposer<C extends ComposerCommandItem, M extends Compose
             )}
           </div>
           <div className="nl-composer-actions">
-            <input
-              ref={fileRef}
-              aria-label="Attach files"
-              type="file"
-              multiple
-              accept={accept}
-              hidden
-              onChange={(event) => {
-                // Checked when the turn goes out, so files can come and go freely before.
-                Array.from(event.target.files ?? []).forEach(composer.addFile);
-                event.target.value = '';
-              }}
-            />
+            {attach && (
+              <input
+                ref={fileRef}
+                aria-label="Attach files"
+                type="file"
+                multiple
+                accept={accept}
+                hidden
+                onChange={(event) => {
+                  // Checked when the turn goes out, so files can come and go freely before.
+                  Array.from(event.target.files ?? []).forEach(composer.addFile);
+                  event.target.value = '';
+                }}
+              />
+            )}
             {snippetInput.canMakeSnippet && (
               <button type="button" onClick={snippetInput.makeSnippet} className="nl-composer-make-snippet">
                 <KitIcon name="snippet" className="nl-composer-small-icon" />
@@ -567,16 +572,18 @@ export function MessageComposer<C extends ComposerCommandItem, M extends Compose
               </button>
             )}
             {extra}
-            <button
-              type="button"
-              aria-label="Attach file"
-              title="Attach file"
-              disabled={!allowed}
-              onClick={() => fileRef.current?.click()}
-              className="nl-composer-icon-button"
-            >
-              <KitIcon name="attach" className="nl-composer-icon" />
-            </button>
+            {attach && (
+              <button
+                type="button"
+                aria-label="Attach file"
+                title="Attach file"
+                disabled={!allowed}
+                onClick={() => fileRef.current?.click()}
+                className="nl-composer-icon-button"
+              >
+                <KitIcon name="attach" className="nl-composer-icon" />
+              </button>
+            )}
             {voice && (
               <button
                 type="button"

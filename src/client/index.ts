@@ -12,8 +12,10 @@ export {
   attachmentUrl,
   chatTransport,
   loadHistory,
+  loadMentions,
   threadEvents,
   toolActions,
+  chatAttachments,
   uploadAttachment,
   type ChatTransportOptions,
 } from './transport.js';

@@ -165,10 +165,22 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
         running.push(
           (async () => {
             try {
-              const output = await (tool.execute as (i: unknown, o: unknown) => Promise<unknown>)(
+              let output = await (tool.execute as (i: unknown, o: unknown) => Promise<unknown>)(
                 args,
                 execOptions(toolCallId, stepMessages),
               );
+              // A tool that streams its progress (an async iterable): each
+              // value goes out as a preliminary result, the last is the result.
+              if (output && typeof (output as AsyncIterable<unknown>)[Symbol.asyncIterator] === 'function') {
+                let last: unknown;
+                for await (const value of output as AsyncIterable<unknown>) {
+                  last = value;
+                  Object.assign(part, { state: 'output-available', output: value, preliminary: true });
+                  emit({ type: 'tool-output-available', toolCallId, output: input.forClient(toolName, value), preliminary: true });
+                }
+                output = last;
+                delete (part as { preliminary?: boolean }).preliminary;
+              }
               Object.assign(part, { state: 'output-available', output });
               emit({ type: 'tool-output-available', toolCallId, output: input.forClient(toolName, output) });
               const forModel = tool.toModelOutput

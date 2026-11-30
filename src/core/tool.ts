@@ -1,4 +1,4 @@
-import { asSchema, jsonSchema, tool as sdkTool, type JSONSchema7, type Tool } from 'ai';
+import { asSchema, jsonSchema, tool as sdkTool, type JSONSchema7, type ModelMessage, type Tool } from 'ai';
 import type * as z from 'zod';
 import { prefetcher, type ToolPrefetch } from './prefetch.js';
 import { refFor } from './ref.js';
@@ -51,6 +51,12 @@ export type BuiltinComponent =
   | 'text-prompt'
   | 'approval'
   | 'question-flow'
+  /** One question, the way AB asks: pick one, pick several, or type. */
+  | 'single-choice'
+  | 'multi-choice'
+  | 'text-input'
+  /** A step-by-step run of a short piece of data code, with the data after each step. */
+  | 'walkthrough'
   | 'plan'
   | 'link-list'
   | 'data-table'
@@ -65,6 +71,19 @@ export type BuiltinComponent =
   /** A generated HTML artifact (`nitrolus/artifacts`). */
   | 'artifact';
 
+/** A tool's `/` shortcut and how the message box's menu shows it. */
+export interface ToolCommand {
+  /** Typed after `/`, e.g. `rows`. */
+  slash: string;
+  /** What it does, beside its name in the menu. */
+  hint?: string;
+  /** A `nitrolus/ui` icon name (`table`, `question`, `sparkle`, ...); by default
+   * one that fits the tool's UI. */
+  icon?: string;
+  /** The icon's colour; by default each command gets its own. */
+  tone?: 'neutral' | 'brand' | 'success' | 'warning' | 'error' | 'info' | 'accent';
+}
+
 export interface ToolUi {
   /** `activity`: one status line from `labels`, no client code needed.
    * `builtin`: a component from `nitrolus/ui`, no client code needed.
@@ -78,6 +97,14 @@ export interface ToolUi {
   labels?: ToolLabels;
   /** Activity lines fold into one group unless a tool is `standalone`. */
   display?: 'grouped' | 'standalone';
+  /** A lookup (a fetch, a search, a query run on the way to an answer): its
+   * card shows only as the reply's final result. While the reply streams, or
+   * when a later call shows another tool's card or asks a question, it stays
+   * a line in the steps, as AB shows its research. */
+  lookup?: boolean;
+  /** The tool runs other tools (code mode): the calls in its `output.calls`
+   * (`{ id, name, input, status }`) show as steps of their own. */
+  innerCalls?: boolean;
 }
 
 export interface ToolEffects {
@@ -105,8 +132,8 @@ export interface ToolContract<INPUT = unknown, OUTPUT = unknown> {
   execution?: ToolExecution;
   ui?: ToolUi;
   effects?: ToolEffects;
-  /** A chat-box shortcut, e.g. `/bookmark`. */
-  command?: { slash: string; hint?: string };
+  /** A chat-box shortcut, e.g. `/bookmark`, with how it shows in the `/` menu. */
+  command?: ToolCommand;
   /** Page kinds the tool is offered on; everywhere when omitted. This is
    * visibility only: `execute` still checks permission. */
   availableOn?: readonly string[];
@@ -179,10 +206,13 @@ export interface ToolDefinition<INPUT, OUTPUT, CONTEXT, ACTIONS = Record<string,
       signal?: AbortSignal;
       /** This call's id: stable across retries, so writes can be idempotent. */
       toolCallId?: string;
+      /** The conversation as the model has it at this call, this reply's
+       * earlier steps included (e.g. to count earlier attempts). */
+      messages?: ModelMessage[];
       /** With `prefetch`: the early work, reused when the input matched. */
       prefetched?: Promise<any>;
     },
-  ) => Promise<NoInfer<OUTPUT>>;
+  ) => Promise<NoInfer<OUTPUT>> | AsyncIterable<NoInfer<OUTPUT>>;
   /** Starts work before the input has finished streaming. Only for tools
    * annotated `readOnly` and `idempotent`. */
   prefetch?: ToolPrefetch<NoInfer<INPUT>, NoInfer<CONTEXT>>;
@@ -246,11 +276,12 @@ export function defineTool<INPUT, OUTPUT, CONTEXT = unknown, ACTIONS = {}>(
         ),
         ...(definition.output && { outputSchema: definition.output }),
         ...(execute && {
-          execute: (input: INPUT, options: { abortSignal?: AbortSignal; toolCallId: string }) =>
+          execute: (input: INPUT, options: { abortSignal?: AbortSignal; toolCallId: string; messages?: ModelMessage[] }) =>
             execute(input, {
               ...context,
               signal: options.abortSignal,
               toolCallId: options.toolCallId,
+              ...(options.messages && { messages: options.messages }),
               ...(early && { prefetched: early.take(options.toolCallId, input, options.abortSignal) }),
             }),
         }),

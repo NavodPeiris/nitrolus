@@ -92,7 +92,7 @@ export function ChatHeader({
 
 /**
  * The usual header buttons, in order: history, outputs, new chat,
- * fullscreen. Leave one out to hide it. The outputs button can't open over
+ * fullscreen, close. Leave one out to hide it. The outputs button can't open over
  * the history panel.
  */
 export function chatHeaderActions({
@@ -100,11 +100,14 @@ export function chatHeaderActions({
   outputs,
   newChat,
   fullscreen,
+  close,
 }: {
   history?: { open: boolean; onToggle: () => void };
   outputs?: { open: boolean; count: number; onToggle: () => void; panelId?: string };
   newChat?: () => void;
   fullscreen?: { active: boolean; onToggle: () => void };
+  /** Closes the chat, e.g. a sheet it opened in: last. */
+  close?: { label?: string; onClick: () => void };
 }): ChatHeaderAction[] {
   const actions: ChatHeaderAction[] = [];
   if (history) actions.push({ id: 'history', label: 'Chat history', icon: 'history', onClick: history.onToggle });
@@ -128,6 +131,7 @@ export function chatHeaderActions({
     const label = fullscreen.active ? 'Exit full screen' : 'Enter full screen';
     actions.push({ id: 'fullscreen', label, icon: fullscreen.active ? 'minimize' : 'maximize', onClick: fullscreen.onToggle });
   }
+  if (close) actions.push({ id: 'close', label: close.label ?? 'Close', icon: 'close', onClick: close.onClick });
   return actions;
 }
 

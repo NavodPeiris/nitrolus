@@ -119,6 +119,22 @@ export async function loadHistory(
   return ((await response.json()) as { messages: UIMessage[] }).messages;
 }
 
+/** What `@` offers on this page, from `createChat`'s `mentions.list`
+ * (`GET /mentions`). Empty when the server lists none. */
+export async function loadMentions(
+  api: string,
+  context: unknown,
+  init?: RequestInit,
+  fetcher: typeof fetch = fetch,
+): Promise<{ id: string; title: string; source?: string }[]> {
+  const base = api.replace(/\/$/, "");
+  const query = context === undefined ? "" : `?context=${encodeURIComponent(JSON.stringify(context))}`;
+  const response = await fetcher(`${base}/mentions${query}`, init);
+  if (response.status === 404) return [];
+  if (!response.ok) throw new Error(`Couldn't load what @ can add (${response.status})`);
+  return ((await response.json()) as { mentions: { id: string; title: string; source?: string }[] }).mentions;
+}
+
 type ActionMap = Record<string, { input: unknown; output: unknown }>;
 type ToolsWithActions = Record<
   string,
@@ -187,6 +203,23 @@ export async function uploadAttachment(
   if (!response.ok)
     throw new Error(body.error ?? `The upload failed (${response.status})`);
   return body;
+}
+
+/**
+ * Attachments through a `createChat` endpoint with `attachments` turned on,
+ * for `useAssistant({ attachments })`: files upload to `<api>/upload` before
+ * the turn goes out, and show from `<api>/file`.
+ *
+ * ```ts
+ * useAssistant({ api: '/api/chat', attachments: chatAttachments('/api/chat') });
+ * ```
+ */
+export function chatAttachments(api: string, init?: Omit<RequestInit, "method" | "body">) {
+  const base = api.replace(/\/$/, "");
+  return {
+    upload: (file: File) => uploadAttachment(`${base}/upload`, file, init),
+    fileUrl: (url: string) => attachmentUrl(`${base}/file`, url),
+  };
 }
 
 /** Where to show an attachment from a message's file part, served by

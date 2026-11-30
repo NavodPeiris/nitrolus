@@ -1,0 +1,5 @@
+# Its own root, apart from the nitrolus package above. Every package,
+# transitive ones too, must be at least two weeks old.
+minimumReleaseAge: 20160
+allowBuilds:
+  esbuild: true

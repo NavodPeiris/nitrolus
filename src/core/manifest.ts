@@ -4,6 +4,7 @@ import {
   taintPolicyOf,
   type TaintPolicy,
   type ToolAnnotations,
+  type ToolCommand,
   type DefinedTool,
   type ToolContract,
   type ToolEffects,
@@ -20,7 +21,7 @@ export interface ManifestTool {
   output?: JsonSchema;
   ui?: ToolUi;
   effects?: ToolEffects;
-  command?: { slash: string; hint?: string };
+  command?: ToolCommand;
   availableOn?: readonly string[];
   outcome?: 'execution';
   annotations?: ToolAnnotations;

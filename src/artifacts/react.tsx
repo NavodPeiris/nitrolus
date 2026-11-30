@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { ToolCall } from "../client/resolver.js";
 import type { BuiltinRenderer } from "../react/registry.js";
+import { IconTile } from "../ui/card.js";
+import { KitIcon } from "../ui/kit.js";
+import { SpotlightGlow, useSpotlight } from "../ui/spotlight.js";
 import {
   ArtifactFrame,
   ArtifactPlaybackTimeline,
@@ -251,13 +254,92 @@ const FAILURES: Record<string, string> = {
   unknown: "The page couldn't be made.",
 };
 
+const SparkleIcon = ({ className }: { className?: string }) => <KitIcon name="sparkle" className={className} />;
+
+/** A page in the thread, as AB shows it: a lit card with its name and
+ * revision. Clicking it opens the page. */
+export function ArtifactOpenCard({ name, revision, onOpen }: { name: string; revision: number; onOpen: () => void }) {
+  const { ref, style } = useSpotlight<HTMLButtonElement>();
+  return (
+    <button
+      ref={ref}
+      style={style}
+      type="button"
+      className="nl-artifact-card nl-spotlight"
+      onClick={onOpen}
+      aria-label={`Open ${name}, revision ${revision}`}
+    >
+      <SpotlightGlow />
+      <IconTile icon={SparkleIcon} tone="accent" />
+      <span className="nl-artifact-card-text">
+        <span className="nl-artifact-card-name">{name}</span>
+        <span className="nl-artifact-card-meta">Interactive artifact · Revision {revision}</span>
+      </span>
+      <KitIcon name="chevron-right" className="nl-artifact-card-chevron" />
+    </button>
+  );
+}
+
+/** A page opened over the app: a native modal dialog, so focus stays inside,
+ * Escape and the backdrop close it, and focus goes back to the card. */
+export function ArtifactDialog({
+  open,
+  onClose,
+  label,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  label: string;
+  children: import("react").ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+    }
+    if (!open && dialog.open) {
+      if (typeof dialog.close === "function") dialog.close();
+      else dialog.removeAttribute("open");
+    }
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      className="nl-artifact-dialog"
+      aria-label={label}
+      onClose={onClose}
+      onCancel={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      {open && (
+        <div className="nl-artifact-dialog-body">
+          <button type="button" className="nl-artifact-dialog-close" aria-label="Close" onClick={onClose}>
+            <KitIcon name="close" className="nl-icon-sm" />
+          </button>
+          {children}
+        </div>
+      )}
+    </dialog>
+  );
+}
+
 /** The card for `create-artifact` and `revise-artifact` calls: pass it as
- * the `artifact` built-in, `builtins: { ...builtinRenderers, artifact: artifactCard({ api, shellUrl }) }`. */
+ * the `artifact` built-in, `builtins: { ...builtinRenderers, artifact: artifactCard({ api, shellUrl }) }`.
+ * By default a compact card that opens the page in a dialog, as AB shows
+ * pages; `display: "inline"` puts the viewer in the thread instead. */
 export function artifactCard(
   options: Omit<ArtifactViewerProps, "artifactId" | "revision"> & {
     failureText?: Record<string, string>;
+    display?: "card" | "inline";
   },
 ): BuiltinRenderer {
+  const { display = "card", failureText, ...viewer } = options;
   return function ArtifactCard({
     call,
     props,
@@ -265,11 +347,13 @@ export function artifactCard(
     call: ToolCall;
     props: unknown;
   }) {
+    const [open, setOpen] = useState(false);
     const output = props as
       | {
           success?: boolean;
           artifactId?: string;
           revision?: number;
+          name?: string;
           failure?: string;
           skipped?: string;
         }
@@ -279,7 +363,7 @@ export function artifactCard(
     if (call.status === "failed" || output?.success === false)
       return (
         <div className="nl-surface nl-invalid" role="note">
-          {(options.failureText ?? FAILURES)[output?.failure ?? "unknown"] ??
+          {(failureText ?? FAILURES)[output?.failure ?? "unknown"] ??
             FAILURES.unknown}
         </div>
       );
@@ -290,12 +374,19 @@ export function artifactCard(
           {call.label ?? "Making the page…"}
         </div>
       );
+    const page = (
+      <ArtifactViewer {...viewer} {...(display === "card" && { height: viewer.height ?? "min(76dvh, 860px)" })} artifactId={output.artifactId} revision={output.revision} />
+    );
+    if (display === "inline") return page;
+    const name = output.name ?? "Page";
+    const revision = output.revision ?? 1;
     return (
-      <ArtifactViewer
-        {...options}
-        artifactId={output.artifactId}
-        revision={output.revision}
-      />
+      <>
+        <ArtifactOpenCard name={name} revision={revision} onOpen={() => setOpen(true)} />
+        <ArtifactDialog open={open} onClose={() => setOpen(false)} label={name}>
+          {page}
+        </ArtifactDialog>
+      </>
     );
   };
 }

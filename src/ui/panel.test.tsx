@@ -2,8 +2,10 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
-import { askTools } from '../builtins/tools.js';
+import { askTools, walkthroughTool } from '../builtins/tools.js';
+import * as z from 'zod';
 import { createManifest } from '../core/manifest.js';
+import { defineTool } from '../core/tool.js';
 import { useAssistant, type AssistantOptions } from '../react/use-assistant.js';
 import { createChat } from '../server/chat.js';
 import { memoryThreadStore } from '../server/thread-store.js';
@@ -15,10 +17,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A server that answers each request with `reply` and a suggestion. */
-const server = (reply: string) => {
+/** A server that answers each request with `reply` and a suggestion,
+ * after `before` (e.g. tool calls). */
+const server = (reply: string, before: object[] = []) => {
   const chunks = [
     { type: 'start', messageId: 'a1' },
+    ...before,
     { type: 'data-suggestion', data: { suggestions: ['Tell me more', { label: 'Quiz me', toolChoice: 'quiz' }] } },
     { type: 'text-start', id: 't' },
     { type: 'text-delta', id: 't', delta: reply },
@@ -55,7 +59,7 @@ it('is a working assistant from a hook and a panel', async () => {
   expect(screen.getByText('Ask me anything')).toBeTruthy();
 
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Hello' } });
-  fireEvent.submit(screen.getByRole('textbox').closest('form')!);
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
 
   await waitFor(() => expect(screen.getByText('Hi there')).toBeTruthy());
   expect(screen.getByText('Hello')).toBeTruthy();
@@ -70,6 +74,310 @@ it('is a working assistant from a hook and a panel', async () => {
   // A new chat starts empty again.
   fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
   expect(screen.getByText('Ask me anything')).toBeTruthy();
+});
+
+it('shows the user as a bubble with copy and edit, and the reply as markdown', async () => {
+  const request = server('Use **JOIN** here');
+  const { container } = render(<Helper />);
+  // The empty state has the default avatar above the greeting.
+  expect(container.querySelector('.nl-empty-hero .nl-avatar')).toBeTruthy();
+  // No `attachments` on the hook: no attach button to fail with.
+  expect(screen.queryByRole('button', { name: 'Attach file' })).toBeNull();
+
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Hello' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  await waitFor(() => expect(container.querySelector('.nl-turn[data-role="assistant"] strong')?.textContent).toBe('JOIN'));
+
+  expect(container.querySelector('.nl-turn[data-role="user"] .nl-bubble')?.textContent).toBe('Hello');
+  expect(screen.getAllByRole('button', { name: 'Copy' })).toHaveLength(2);
+  // Editing the latest message sends it again in its place.
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Edit message' }), { target: { value: 'Hello again' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(request.mock.calls[1]![1]!.body as string).toContain('Hello again');
+  await waitFor(() => expect(container.querySelector('.nl-turn[data-role="user"] .nl-bubble')?.textContent).toBe('Hello again'));
+  expect(container.querySelectorAll('.nl-turn[data-role="user"]')).toHaveLength(1);
+});
+
+it('lists / commands with their hint, an icon and a colour, and offers @ items', async () => {
+  server('ok');
+  // jsdom doesn't scroll; the menu keeps its highlighted row in view.
+  Element.prototype.scrollIntoView = vi.fn();
+  const tools = createManifest([
+    askTools.optionList({ name: 'ask-level', description: 'Ask the level.', command: { slash: 'level', hint: 'Check how much I know' } }),
+  ]);
+  const { container } = render(<Helper tools={tools} mentions={[{ id: 'orders', title: 'orders table', source: 'table' }]} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '/' } });
+  expect(await screen.findByText('Check how much I know')).toBeTruthy();
+  expect(screen.getByText('/level')).toBeTruthy();
+  // An icon that fits a question tool, in the first command's colour.
+  expect(container.querySelector('.nl-menu-row svg.nl-menu-row-icon.nl-tone-text-accent')).toBeTruthy();
+
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '@ord' } });
+  expect(await screen.findByText('orders table')).toBeTruthy();
+  expect(screen.getByText('table')).toBeTruthy();
+});
+
+it('folds tool calls into one steps line, as AB does: the latest, +N, expandable', async () => {
+  const done = (id: string, toolName: string, input: object, output: object) => [
+    { type: 'tool-input-available', toolCallId: id, toolName, input },
+    { type: 'tool-output-available', toolCallId: id, output },
+  ];
+  server('Here is your plan.', [
+    ...done('c1', 'remember', { goal: 'joins' }, { ok: true }),
+    ...done('c2', 'lookup-lessons', { topic: 'joins' }, { found: 3 }),
+  ]);
+  const tools = createManifest([
+    defineTool({
+      name: 'remember',
+      description: 'Notes a goal.',
+      input: z.object({ goal: z.string() }),
+      execute: async () => ({ ok: true }),
+      ui: { kind: 'activity', labels: { pending: 'Noting your goal...', done: 'Noted your goal.', failed: "Couldn't note it." } },
+    }),
+  ]);
+  render(<Helper tools={tools} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Plan joins' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  await waitFor(() => expect(screen.getByText('Here is your plan.')).toBeTruthy());
+  // The latest call shows (a tool without labels gets one from its name), the rest behind +1.
+  expect(screen.getByText('Ran lookup lessons')).toBeTruthy();
+  expect(screen.getByText('+1')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Show all 2 steps' }));
+  expect(screen.getByText('Noted your goal.')).toBeTruthy();
+  expect(screen.getByText('2 steps')).toBeTruthy();
+});
+
+it('keeps a finished card tool in the steps line, with its card after it', async () => {
+  server('Here are the rows.', [
+    { type: 'tool-input-available', toolCallId: 'c1', toolName: 'sample-rows', input: { table: 'orders' } },
+    { type: 'tool-output-available', toolCallId: 'c1', output: { caption: 'Sample of orders', columns: [{ key: 'id', label: 'id' }], rows: [{ id: 1 }] } },
+  ]);
+  const tools = createManifest([
+    defineTool({
+      name: 'sample-rows',
+      description: 'Shows rows.',
+      input: z.object({ table: z.string() }),
+      execute: async () => ({ caption: '', columns: [], rows: [] }),
+      ui: { kind: 'builtin', component: 'data-table', labels: { pending: 'Fetching {{input.table}}...', done: 'Fetched rows from {{input.table}}', failed: 'x' } },
+    }),
+  ]);
+  const { container } = render(<Helper tools={tools} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Rows' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  await waitFor(() => expect(screen.getByText('Here are the rows.')).toBeTruthy());
+  expect(screen.getByText('Fetched rows from orders')).toBeTruthy();
+  expect(screen.getByText('Sample of orders')).toBeTruthy();
+  // The line comes first, then the card.
+  const message = container.querySelector('.nl-message[data-role="assistant"]')!;
+  expect(message.children[0]!.classList.contains('nl-turn-lines')).toBe(true);
+});
+
+it('shows reasoning as a live step while the model thinks', async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const encode = (chunk: object) => new TextEncoder().encode(`data: ${JSON.stringify(chunk)}\n\n`);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream({
+            async start(controller) {
+              for (const chunk of [
+                { type: 'start', messageId: 'a1' },
+                { type: 'start-step' },
+                { type: 'reasoning-start', id: 'r' },
+                { type: 'reasoning-delta', id: 'r', delta: 'Okay, the user wants rows.' },
+              ])
+                controller.enqueue(encode(chunk));
+              await held;
+              controller.close();
+            },
+          }),
+          { headers: { 'Content-Type': 'text/event-stream' } },
+        ),
+      ),
+    ),
+  );
+  const { container } = render(<Helper />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Rows' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  await waitFor(() => expect(screen.getByText('Thinking...')).toBeTruthy());
+  expect(container.querySelector('.nl-status-line[data-pending]')).toBeTruthy();
+  // The step takes over from the waiting line, rather than both showing.
+  expect(container.querySelector('.nl-thinking')).toBeNull();
+  release();
+});
+
+it('shows the default question tools as cards, even without them in the manifest, and answering continues', async () => {
+  const request = server('', [
+    {
+      type: 'tool-input-available',
+      toolCallId: 'q1',
+      toolName: 'single-choice-question',
+      input: { question: 'Which column holds the labels?', options: [{ value: 'customer', label: 'customer' }, { value: 'status', label: 'status' }], index: 1, total: 1 },
+    },
+  ]);
+  render(<Helper />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Chart this query' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  expect(await screen.findByText('Which column holds the labels?')).toBeTruthy();
+  fireEvent.click(screen.getByRole('radio', { name: /customer/ }));
+  // The answer goes back as the tool's output, and the turn continues.
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(request.mock.calls[1]![1]!.body as string).toContain('"value":"customer"');
+});
+
+it('shows only final results: lookups that led to another card stay lines, as AB does', async () => {
+  const call = (id: string, toolName: string, input: object, output: object) => [
+    { type: 'tool-input-available', toolCallId: id, toolName, input },
+    { type: 'tool-output-available', toolCallId: id, output },
+  ];
+  const table = (caption: string) => ({ caption, columns: [{ key: 'id', label: 'id' }], rows: [{ id: 1 }] });
+  const rows = defineTool({
+    name: 'sample-rows',
+    description: 'Shows rows.',
+    input: z.object({ table: z.string() }),
+    execute: async () => table(''),
+    ui: { kind: 'builtin', component: 'data-table', lookup: true, labels: { pending: '...', done: 'Fetched {{input.table}}', failed: 'x' } },
+  });
+  const chart = defineTool({
+    name: 'chart-query',
+    description: 'Charts.',
+    input: z.object({ sql: z.string() }),
+    execute: async () => ({ title: 'Orders per customer', data: [{ label: 'Ada', value: 2 }] }),
+    ui: { kind: 'builtin', component: 'chart', labels: { pending: '...', done: 'Charted the query', failed: 'x' } },
+  });
+  const tools = createManifest([rows, chart]);
+
+  // Rows fetched on the way to a chart: only the chart is a card.
+  server('Here is the chart.', [
+    ...call('c1', 'sample-rows', { table: 'orders' }, table('Table orders')),
+    ...call('c2', 'chart-query', { sql: 'SELECT 1' }, { title: 'Orders per customer', kind: 'bar', data: [{ label: 'Ada', value: 2 }] }),
+  ]);
+  const first = render(<Helper tools={tools} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Chart orders' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  await waitFor(() => expect(screen.getByText('Here is the chart.')).toBeTruthy());
+  expect(screen.getByText('Orders per customer')).toBeTruthy();
+  expect(screen.queryByText('Table orders')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show all 2 steps' }));
+  expect(screen.getByText('Fetched orders')).toBeTruthy();
+  first.unmount();
+
+  // Two calls of one lookup are the answer itself: both show.
+  server('Both tables.', [
+    ...call('d1', 'sample-rows', { table: 'orders' }, table('Table orders')),
+    ...call('d2', 'sample-rows', { table: 'customers' }, table('Table customers')),
+  ]);
+  render(<Helper tools={tools} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Show both tables' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  await waitFor(() => expect(screen.getByText('Both tables.')).toBeTruthy());
+  expect(screen.getByText('Table orders')).toBeTruthy();
+  expect(screen.getByText('Table customers')).toBeTruthy();
+});
+
+it('shows the tool calls a program made (code mode) as steps', async () => {
+  server('Done.', [
+    { type: 'tool-input-available', toolCallId: 'r1', toolName: 'run-code', input: { code: '...' } },
+    {
+      type: 'tool-output-available',
+      toolCallId: 'r1',
+      output: { result: 2, calls: [{ id: 'r1:1', name: 'remember', input: { goal: 'joins' }, status: 'done' }] },
+    },
+  ]);
+  const tools = createManifest([
+    defineTool({
+      name: 'run-code',
+      description: 'Runs code.',
+      input: z.object({ code: z.string() }),
+      execute: async () => ({}),
+      ui: { kind: 'activity', innerCalls: true, labels: { pending: 'Running code...', done: 'Ran code', failed: 'x' } },
+    }),
+    defineTool({
+      name: 'remember',
+      description: 'Notes a goal.',
+      input: z.object({ goal: z.string() }),
+      execute: async () => ({}),
+      ui: { kind: 'activity', labels: { pending: '...', done: 'Noted your goal: {{input.goal}}', failed: 'x' } },
+    }),
+  ]);
+  render(<Helper tools={tools} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Go' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  await waitFor(() => expect(screen.getByText('Done.')).toBeTruthy());
+  expect(screen.getByText('Noted your goal: joins')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Show all 2 steps' }));
+  expect(screen.getByText('Ran code')).toBeTruthy();
+});
+
+it('shows a code walkthrough as a card that opens the player beside the thread', async () => {
+  const walkthrough = {
+    title: 'Shipped orders',
+    language: 'sql',
+    code: "SELECT id\nFROM orders\nWHERE status = 'shipped'",
+    steps: [
+      { fromLine: 2, toLine: 2, label: 'FROM orders', note: 'Start with every order.', columns: ['id'], rows: [{ cells: [1] }, { cells: [2] }] },
+      { fromLine: 3, toLine: 3, label: "WHERE status = 'shipped'", note: 'Keep the shipped ones.', columns: ['id'], rows: [{ cells: [1], highlight: true }] },
+    ],
+  };
+  server('That is how WHERE filters.', [
+    { type: 'tool-input-available', toolCallId: 'w1', toolName: 'code-walkthrough', input: walkthrough },
+    { type: 'tool-output-available', toolCallId: 'w1', output: { success: true, ...walkthrough } },
+  ]);
+  const tools = createManifest([walkthroughTool()]);
+  const { container } = render(<Helper tools={tools} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Walk me through it' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  const card = await screen.findByRole('button', { name: /Walkthrough · Shipped orders/ });
+  fireEvent.click(card);
+  expect(screen.getByText('Step 1 of 2')).toBeTruthy();
+  expect(container.querySelector('.nl-walkthrough-line[data-state="current"]')?.textContent).toContain('FROM orders');
+  fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+  expect(screen.getByText('Step 2 of 2')).toBeTruthy();
+  expect(screen.getByText('Keep the shipped ones.')).toBeTruthy();
+  expect(container.querySelector('tr[data-highlight]')?.textContent).toBe('1');
+  fireEvent.click(screen.getByRole('button', { name: 'Close walkthrough' }));
+  expect(screen.queryByText('Step 2 of 2')).toBeNull();
+});
+
+it('shows a tool whose card this client cannot draw only as its step, with no "name: done" text', async () => {
+  server('Done.', [
+    { type: 'tool-input-available', toolCallId: 'p1', toolName: 'make-page', input: { name: 'x' } },
+    { type: 'tool-output-available', toolCallId: 'p1', output: { success: true } },
+  ]);
+  const tools = createManifest([
+    defineTool({
+      name: 'make-page',
+      description: 'Makes a page.',
+      input: z.object({ name: z.string() }),
+      execute: async () => ({ success: true }),
+      // A built-in the app didn't register a renderer for.
+      ui: { kind: 'builtin', component: 'artifact', labels: { pending: '...', done: 'Made a page', failed: 'x' } },
+    }),
+  ]);
+  const { container } = render(<Helper tools={tools} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Page' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  await waitFor(() => expect(screen.getByText('Done.')).toBeTruthy());
+  expect(screen.getByText('Made a page')).toBeTruthy();
+  expect(container.textContent).not.toMatch(/make-page: done/);
+});
+
+it('shows a result that says it did not work (success: false) as a failed step', async () => {
+  server('I explained it in words.', [
+    { type: 'tool-input-available', toolCallId: 'w1', toolName: 'code-walkthrough', input: {} },
+    { type: 'tool-output-available', toolCallId: 'w1', output: { success: false, message: 'Fix it and call code-walkthrough again.' } },
+  ]);
+  render(<Helper tools={createManifest([walkthroughTool()])} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Walk me through it' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  await waitFor(() => expect(screen.getByText('I explained it in words.')).toBeTruthy());
+  expect(screen.getByText("Couldn't make the walkthrough.")).toBeTruthy();
+  expect(screen.queryByText('Made a walkthrough')).toBeNull();
 });
 
 it('refuses a send the app does not allow, and says why', async () => {
@@ -133,7 +441,7 @@ it('asks with a built-in card on a real createChat, and continues once answered'
   render(<Tutor />);
 
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Teach me joins' } });
-  fireEvent.submit(screen.getByRole('textbox').closest('form')!);
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
   fireEvent.click(await screen.findByLabelText('New to SQL'));
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
@@ -154,7 +462,7 @@ it('shows the requests and state in the inspector', async () => {
   }
   render(<Inspected />);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Hello' } });
-  fireEvent.submit(screen.getByRole('textbox').closest('form')!);
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
   await waitFor(() => expect(screen.getByText('Hi there')).toBeTruthy());
 
   fireEvent.click(screen.getByRole('button', { name: 'Inspect assistant' }));

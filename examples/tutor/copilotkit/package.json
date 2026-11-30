@@ -1,0 +1,30 @@
+{
+  "name": "copilotkit-example-tutor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5175 --strictPort",
+    "build": "vite build",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@copilotkit/react-core": "1.88.0",
+    "@copilotkit/runtime": "1.88.0",
+    "@electric-sql/pglite": "0.5.16",
+    "@openrouter/ai-sdk-provider": "2.10.0",
+    "@tanstack/highlight": "1.2.12",
+    "@tanstack/markdown": "1.2.0",
+    "ai": "6.0.332",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.3.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.5"
+  }
+}

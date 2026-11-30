@@ -15,16 +15,24 @@ import {
   optionListResultSchema,
   optionListSchema,
   planSchema,
+  multiChoiceQuestionSchema,
+  multiChoiceResultSchema,
   questionFlowResultSchema,
   questionFlowSchema,
+  singleChoiceQuestionSchema,
+  singleChoiceResultSchema,
   statsSchema,
+  textInputQuestionSchema,
+  textInputResultSchema,
   textPromptResultSchema,
   textPromptSchema,
 } from '../builtins/schemas.js';
 import type { BuiltinRenderer, ToolCall } from '../react/registry.js';
 import { ApprovalCard, OptionList, QuestionFlow, TextPrompt } from './decisions.js';
 import { DataTable, LinkList, Plan, Stats } from './information.js';
+import { MultiChoiceQuestion, SingleChoiceQuestion, TextQuestion } from './questions.js';
 import { Invalid, Pending, propsFor } from './shared.js';
+import { WalkthroughResult } from './walkthrough.js';
 import { Chart, Citations, CodeDiff, ImageGallery } from './visual.js';
 
 export {
@@ -55,6 +63,7 @@ export {
   TopicChips,
   type ChipTone,
 } from './card.js';
+export { SpotlightFrame, SpotlightGlow, useSpotlight, type SpotlightColor } from './spotlight.js';
 export {
   AnsweredNote,
   MultiChoiceQuestion,
@@ -102,6 +111,17 @@ export {
   type ChatStarter,
 } from './chrome.js';
 export { AssistantPanel, type AssistantPanelProps } from './panel.js';
+export { AssistantLauncher, AssistantSheet, type AssistantLauncherProps, type AssistantSheetProps } from './sheet.js';
+export {
+  ChatStageContext,
+  CodeWalkthrough,
+  isWalkthroughItem,
+  WalkthroughResult,
+  type ChatStageHandle,
+  type WalkthroughStageItem,
+} from './walkthrough.js';
+export { AssistantAvatar, AssistantThread, isAwaitingReply, type AssistantThreadProps } from './thread.js';
+export { Markdown, type CodeHighlighter, type MarkdownComponents, type MarkdownProps } from './markdown.js';
 export { AssistantInspector } from './inspector.js';
 export {
   MentionChip,
@@ -197,6 +217,32 @@ export const builtinRenderers: Record<Exclude<BuiltinComponent, 'render' | 'arti
   'question-flow': decision('question-flow', questionFlowSchema, questionFlowResultSchema, (props, answer, result) => (
     <QuestionFlow {...props} answers={result?.answers} onComplete={answer && ((answers) => answer({ answers }))} />
   )),
+  // AB's question cards. Skipping answers null; once answered, read-only.
+  'single-choice': decision('single-choice', singleChoiceQuestionSchema, singleChoiceResultSchema, (props, answer, result) => (
+    <SingleChoiceQuestion
+      {...props}
+      selectedValue={result ? result.value : answer ? undefined : null}
+      onAnswer={(value) => answer?.({ value })}
+      onSkip={() => answer?.({ value: null })}
+    />
+  )),
+  'multi-choice': decision('multi-choice', multiChoiceQuestionSchema, multiChoiceResultSchema, (props, answer, result) => (
+    <MultiChoiceQuestion
+      {...props}
+      selectedValues={result ? result.values : answer ? undefined : null}
+      onAnswer={(values) => answer?.({ values })}
+      onSkip={() => answer?.({ values: null })}
+    />
+  )),
+  'text-input': decision('text-input', textInputQuestionSchema, textInputResultSchema, (props, answer, result) => (
+    <TextQuestion
+      {...props}
+      answerValue={result ? result.text : answer ? undefined : null}
+      onAnswer={(text) => answer?.({ text })}
+      onSkip={() => answer?.({ text: null })}
+    />
+  )),
+  walkthrough: WalkthroughResult,
   plan: information('plan', planSchema, Plan),
   'link-list': information('link-list', linkListSchema, LinkList),
   'data-table': information('data-table', dataTableSchema, DataTable),

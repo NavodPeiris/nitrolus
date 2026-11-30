@@ -1,13 +1,13 @@
 import type { UIMessage } from 'ai';
-import { Fragment, isValidElement, useMemo, type ComponentProps, type ReactElement, type ReactNode } from 'react';
-import { ChatComposer } from '../react/composer.js';
-import { createToolRegistry, toolNameOf, type ToolPartLike, type ToolRenderer } from '../react/registry.js';
+import { Fragment, isValidElement, useMemo, type ComponentProps, type ComponentType, type ReactElement, type ReactNode } from 'react';
+import type { ToolRenderer } from '../react/registry.js';
 import { ChatShell, type ChatShellLayout, type ChatShellProps } from '../react/shell.js';
-import { ChatTranscript } from '../react/transcript.js';
 import type { Assistant } from '../react/use-assistant.js';
 import { ChatEmptyState, ChatHeader, ChatOutputs, chatHeaderActions } from './chrome.js';
-// A cycle with the index, read only at render time.
-import { builtinRenderers, ToolApproval } from './index.js';
+import { MessageComposer } from './composer.js';
+import { commandItems, mentionLook } from './looks.js';
+import { AssistantAvatar, AssistantThread } from './thread.js';
+import { ChatStageContext, CodeWalkthrough, isWalkthroughItem, type ChatStageHandle } from './walkthrough.js';
 
 type EmptyStateProps = Omit<ComponentProps<typeof ChatEmptyState>, 'composer' | 'disabled'>;
 
@@ -15,16 +15,29 @@ export interface AssistantPanelProps<M extends UIMessage, ITEM, OUT> {
   assistant: Assistant<M, ITEM>;
   /** Who the assistant is, in the header. */
   brand: ReactNode;
+  /** The assistant's picture: beside a text `brand`, on the thinking line,
+   * and above the empty state's greeting. A spark by default; `null` for
+   * none. */
+  avatar?: ReactNode;
   /** Beside the brand, e.g. how many messages are left. */
   meta?: ReactNode;
-  /** The header buttons to show (all by default). */
+  /** The header buttons to show: all by default, but fullscreen only off
+   * `mobile` (the panel already fills a phone's screen). */
   actions?: { history?: boolean; newChat?: boolean; fullscreen?: boolean };
+  /** Adds a close button at the end of the header, e.g. for a sheet the
+   * panel opened in (`AssistantSheet` passes it). */
+  onClose?: () => void;
   /** The thread. By default each message's text, and its tool calls with
    * the built-in UIs (the hook's `tools` manifest) or `renderers`. */
   conversation?: ReactNode;
   /** Your own components for tools in the default thread, by tool name. */
   renderers?: Record<string, ToolRenderer<any, any>>;
-  /** The message box; a plain one by default. */
+  /** Renders the assistant's text in the default thread: the built-in
+   * `Markdown` by default. Pass one defined outside render, e.g. to add a
+   * `highlighter`. The user's own messages stay plain text. */
+  Markdown?: ComponentType<{ value: string }>;
+  /** The message box: `MessageComposer` by default, with the hook's `/`
+   * commands, attachments, dictation and the reply's suggestions as chips. */
   composer?: ReactNode;
   /** The chat before its first message: `ChatEmptyState`'s props (the
    * composer is added), or an element of its own. */
@@ -38,46 +51,6 @@ export interface AssistantPanelProps<M extends UIMessage, ITEM, OUT> {
   layout?: Omit<ChatShellLayout, 'fullscreen' | 'staged' | 'mobile'>;
   classNames?: ChatShellProps['classNames'];
   theme?: ChatShellProps['theme'];
-}
-
-/** The default thread: each message's text and tool calls. */
-function DefaultTranscript<M extends UIMessage>({
-  assistant,
-  renderers,
-}: {
-  assistant: Assistant<M, unknown>;
-  renderers?: Record<string, ToolRenderer<any, any>>;
-}) {
-  const { tools } = assistant;
-  const registry = useMemo(
-    () => createToolRegistry(tools ?? { version: 1, tools: [] }, renderers ?? {}, { builtins: builtinRenderers, Approval: ToolApproval }),
-    [tools, renderers],
-  );
-  return (
-    <div className="nl-messages">
-      <ChatTranscript
-        messages={assistant.messages}
-        status={assistant.status}
-        renderMessage={(message) => (
-          <div className="nl-message" data-role={message.role}>
-            {message.parts.map((part, index) => {
-              if (part.type === 'text') return <p key={index}>{(part as { text: string }).text}</p>;
-              const tool = toolNameOf(part as ToolPartLike);
-              if (!tool) return null;
-              return (
-                <registry.ToolPart
-                  key={index}
-                  part={part as ToolPartLike}
-                  onAnswer={(toolCallId, output) => assistant.answer({ tool, toolCallId, output })}
-                  onApprove={(approval) => void assistant.chat.addToolApprovalResponse(approval as never)}
-                />
-              );
-            })}
-          </div>
-        )}
-      />
-    </div>
-  );
 }
 
 /**
@@ -94,10 +67,13 @@ function DefaultTranscript<M extends UIMessage>({
 export function AssistantPanel<M extends UIMessage, ITEM = unknown, OUT = never>({
   assistant,
   brand,
+  avatar,
   meta,
   actions = {},
+  onClose,
   conversation,
   renderers,
+  Markdown: markdown,
   composer,
   empty,
   history,
@@ -107,25 +83,51 @@ export function AssistantPanel<M extends UIMessage, ITEM = unknown, OUT = never>
   classNames,
   theme,
 }: AssistantPanelProps<M, ITEM, OUT>) {
-  const { history: withHistory = true, newChat = true, fullscreen = true } = actions;
+  const { history: withHistory = true, newChat = true, fullscreen = !assistant.mobile } = actions;
   const open = assistant.stage.open;
+  const picture = avatar === undefined ? <AssistantAvatar /> : avatar;
+  const hero = avatar === undefined ? <AssistantAvatar size="lg" /> : avatar;
+  const commands = useMemo(() => commandItems(assistant.commands), [assistant.commands]);
   const box = composer ?? (
-    <ChatComposer
-      value={assistant.composer.input}
-      onChange={assistant.composer.setInput}
+    <MessageComposer
+      composer={assistant.composer}
       onSubmit={() => void assistant.submit()}
-      onStop={assistant.stop}
-      status={assistant.status}
       disabled={!assistant.canType}
+      streaming={assistant.isStreaming}
+      onStop={assistant.stop}
+      commands={commands}
+      mentionOptions={assistant.mentionOptions}
+      mentionLook={mentionLook}
+      attach={assistant.canAttach}
+      suggestions={assistant.suggestions?.map((suggestion) => ({
+        label: suggestion.label,
+        onClick: () => void assistant.send(suggestion.label, suggestion),
+      }))}
     />
   );
+  const emptyProps = isValidElement(empty) ? undefined : (empty as EmptyStateProps);
+  // Results opened beside the thread: yours first, then the built-in ones
+  // (a code walkthrough plays in the stage).
+  const renderStage = (item: ITEM, close: () => void) =>
+    stage?.(item, close) ??
+    (isWalkthroughItem(item) ? <CodeWalkthrough walkthrough={item.walkthrough} onClose={close} className="nl-stage-walkthrough" /> : null);
 
   return (
+    <ChatStageContext.Provider value={assistant.stage.context as ChatStageHandle}>
     <ChatShell
       slots={{
         header: (
           <ChatHeader
-            brand={brand}
+            brand={
+              typeof brand === 'string' && picture ? (
+                <span className="nl-brand">
+                  {picture}
+                  <span className="nl-brand-name">{brand}</span>
+                </span>
+              ) : (
+                brand
+              )
+            }
             meta={meta}
             actions={chatHeaderActions({
               history: history && withHistory ? { open: assistant.history.open, onToggle: assistant.history.toggle } : undefined,
@@ -139,23 +141,35 @@ export function AssistantPanel<M extends UIMessage, ITEM = unknown, OUT = never>
               fullscreen: fullscreen
                 ? { active: assistant.stage.fullscreen, onToggle: assistant.stage.toggleFullscreen }
                 : undefined,
+              close: onClose && { onClick: onClose },
             })}
           />
         ),
         history,
         conversation: (
           <>
-            {conversation ?? <DefaultTranscript assistant={assistant as Assistant<M, unknown>} renderers={renderers} />}
+            {conversation ?? (
+              <AssistantThread assistant={assistant as Assistant<M, unknown>} renderers={renderers} Markdown={markdown} avatar={picture} />
+            )}
             {box}
           </>
         ),
-        emptyState: isValidElement(empty) ? empty : <ChatEmptyState {...empty} composer={box} disabled={!assistant.canType} />,
+        emptyState: emptyProps ? (
+          <ChatEmptyState
+            {...emptyProps}
+            hero={emptyProps.hero ?? (hero && <span className="nl-empty-hero">{hero}</span>)}
+            composer={box}
+            disabled={!assistant.canType}
+          />
+        ) : (
+          (empty as ReactElement)
+        ),
         outputs: outputs && (
           <ChatOutputs title={outputs.title} onClose={assistant.outputs.close} empty={outputs.empty}>
             {outputs.items.map((item, index) => outputs.render(item, index))}
           </ChatOutputs>
         ),
-        stage: open && stage && <Fragment key={open.id}>{stage(open.item, assistant.stage.close)}</Fragment>,
+        stage: open && <Fragment key={open.id}>{renderStage(open.item, assistant.stage.close)}</Fragment>,
       }}
       hasMessages={assistant.messages.length > 0}
       historyOpen={assistant.history.open}
@@ -165,5 +179,6 @@ export function AssistantPanel<M extends UIMessage, ITEM = unknown, OUT = never>
       classNames={classNames}
       theme={theme}
     />
+    </ChatStageContext.Provider>
   );
 }

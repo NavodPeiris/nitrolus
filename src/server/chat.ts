@@ -31,6 +31,9 @@ import { memoryRunHub, sseResponse, type LiveRun, type RunHub } from './hub.js';
 import { Meter, type AllowancePort } from './meter.js';
 import { applyTaint, TaintedCallError, type TaintOptions } from './taint.js';
 import { promptBlock, renderReadables, withChatContext, type ChatReadable, type ReadableLimits } from './readables.js';
+import { listedResolver, mentionsNote, mentionsOf, resolveMentions, type ChatMention, type MentionResolver } from './mentions.js';
+import { inputCollectionTools } from '../builtins/tools.js';
+import { codeModeTools, type CodeModeOptions } from './code-mode.js';
 import { ThreadPolicyError, type threadPolicies } from './threads.js';
 import { ThreadConflictError, type StoredThread, type ThreadStore } from './thread-store.js';
 
@@ -110,6 +113,39 @@ export interface CreateChatOptions<PAGE, CONTEXT> {
    * of the latest user message, never saved with it. `false` ignores them;
    * an object sets their limits. */
   readables?: false | ReadableLimits;
+  /** The question tools every chat gets, as AB has them:
+   * `single-choice-question`, `multi-choice-question` and
+   * `text-input-question` (`inputCollectionTools`), offered on every step and
+   * alongside a forced tool on its first step, so the model asks what it
+   * can't infer instead of guessing or asking in prose. A tool of yours
+   * with the same name wins. `false` leaves them out. */
+  inputCollection?: boolean;
+  /** Code mode: the model calls most server tools from short JavaScript
+   * programs (`run-code`, run in a QuickJS sandbox) instead of one call
+   * per step. The tool list stays fixed, so the cached prompt prefix holds,
+   * and one call does what took several. `true` for the defaults; `route`
+   * chooses which tools programs call, `lazy` lists some by name only
+   * (`discover-tools` gives their signatures), `limits` bounds each run.
+   * Needs `quickjs-emscripten-core` and `@jitl/quickjs-wasmfile-release-sync`. */
+  codeMode?: boolean | CodeModeOptions;
+  /** The `@` items on the latest user message (`metadata.mentions`, from
+   * `useAssistant({ mentions })`) go to the model with that message, never
+   * saved with it. The client only says which items, so look them up:
+   * `list` gives what `@` offers for the user and page (served at
+   * `GET /mentions`, loaded by `useAssistant({ mentions: 'server' })`), so
+   * the items are defined once, here. `resolve` returns each item's details
+   * from your data (its content, or how to read it with a tool), or
+   * undefined to drop it, e.g. an id the user can't see; without it, items
+   * not in `list` are dropped and listed ones keep their listed title.
+   * Without either, the model gets only the client's kinds, titles and ids.
+   * A function writes the whole note yourself. `false` ignores them. */
+  mentions?:
+    | false
+    | {
+        list?: (turn: TurnInfo<PAGE>) => ChatMention[] | Promise<ChatMention[]>;
+        resolve?: MentionResolver<TurnInfo<PAGE>>;
+      }
+    | ((mentions: ChatMention[], turn: TurnInfo<PAGE>) => string | undefined | Promise<string | undefined>);
   /** What tools get as their context for this turn. */
   toolContext: (turn: TurnInfo<PAGE>) => CONTEXT | Promise<CONTEXT>;
   model: LanguageModel | ((turn: TurnInfo<PAGE>) => LanguageModel);
@@ -220,12 +256,23 @@ function pageStateOf(readables: unknown, limits?: ReadableLimits) {
 export function createChat<PAGE = undefined, CONTEXT = unknown>(
   options: CreateChatOptions<PAGE, CONTEXT>,
 ) {
+  const own = new Set(options.tools.map((tool) => tool.name));
+  const asking = options.inputCollection === false ? [] : inputCollectionTools.filter((tool) => !own.has(tool.name));
+  const allTools = [...options.tools, ...(asking as unknown as typeof options.tools)];
+  // Code mode: code-only tools leave the model's list, `run-code` (and
+  // `discover-tools`) join it; the manifest keeps every tool for the chat.
+  const code = options.codeMode ? codeModeTools(allTools, options.codeMode === true ? {} : options.codeMode) : undefined;
+  const codeTools = code ? ([code.runCode, ...(code.discover ? [code.discover] : [])] as unknown as typeof options.tools) : [];
+  const modelTools = code ? [...(code.direct as typeof options.tools), ...codeTools] : allTools;
+  const everyTool = [...allTools, ...codeTools];
+  /** The question tools a forced first step keeps beside the forced one. */
+  const askerNames = asking.map((tool) => tool.name);
   const humanNames = new Set(
-    options.tools.filter((tool) => tool.execution === 'human').map((tool) => tool.name),
+    allTools.filter((tool) => tool.execution === 'human').map((tool) => tool.name),
   );
-  const toolsByName = new Map(options.tools.map((tool) => [tool.name, tool]));
+  const toolsByName = new Map(modelTools.map((tool) => [tool.name, tool]));
   const sealedTools = new Set(
-    options.tools.filter((tool) => tool.output && hasSealed(tool.output)).map((tool) => tool.name),
+    modelTools.filter((tool) => tool.output && hasSealed(tool.output)).map((tool) => tool.name),
   );
   const questions = humanTools({ toolNames: [...humanNames] });
   const maxSteps = options.maxSteps ?? 10;
@@ -264,8 +311,8 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
 
   const discovery = options.discovery && toolDiscovery(options.discovery);
   const compressConfig = options.compress === true ? {} : options.compress;
-  const descriptions = new Map(options.tools.map((tool) => [tool.name, tool.description]));
-  const byRefTools = new Set(options.tools.filter((tool) => tool.byRef).map((tool) => tool.name));
+  const descriptions = new Map(modelTools.map((tool) => [tool.name, tool.description]));
+  const byRefTools = new Set(modelTools.filter((tool) => tool.byRef).map((tool) => tool.name));
   /** With `byRef` tools: their outputs (from the thread and this turn) by
    * ref, and the `inspect` tool that reads them. */
   function withRefs(tools: ToolSet, messages: UIMessage[]): ToolSet {
@@ -540,16 +587,34 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
 
       try {
         const context = await options.toolContext(info);
-        let bound = withRefs(toolSet(options.tools, context, options.pageKind?.(page)) as ToolSet, messages);
-        if (options.taint !== false) bound = applyTaint(bound, options.tools, options.taint);
+        let bound = withRefs(toolSet(modelTools, context, options.pageKind?.(page)) as ToolSet, messages);
+        if (options.taint !== false) bound = applyTaint(bound, modelTools, options.taint);
         const discovered = discovery?.plan(messages, bound, descriptions);
         const tools = discovered?.tools ?? bound;
         const forced = body.toolChoice && toolsByName.has(body.toolChoice) ? body.toolChoice : undefined;
+        // A forced tool runs on the first step, unless the model first asks
+        // the user something it needs (a question tool), as in AB's chat.
+        const askFirst = !!forced && askerNames.length > 0 && !humanNames.has(forced);
+        const firstStepActive = (step: number) => (step === 0 && askFirst ? [forced!, ...askerNames] : undefined);
+        const firstStepChoice = (step: number) =>
+          step !== 0 ? ('auto' as const) : askFirst ? ('required' as const) : { type: 'tool' as const, toolName: forced! };
         const model = typeof options.model === 'function' ? options.model(info) : options.model;
         const system = typeof options.system === 'function' ? await options.system(info) : options.system;
         const prepared = questions.sanitize(messages);
-        const pageState = options.readables === false ? undefined : pageStateOf(body.readables, options.readables);
-        const latestUserId = prepared.findLast((message) => message.role === 'user')?.id;
+        const latestUser = prepared.findLast((message) => message.role === 'user');
+        const latestUserId = latestUser?.id;
+        const attached = options.mentions === false ? [] : mentionsOf(latestUser);
+        const attachedNote = !attached.length
+          ? undefined
+          : typeof options.mentions === 'function'
+            ? await options.mentions(attached, info)
+            : options.mentions && (options.mentions.resolve || options.mentions.list)
+              ? await resolveMentions(attached, options.mentions.resolve ?? (await listedResolver(options.mentions.list!, info)), info).then(
+                  (known) => (known.length ? mentionsNote(known) : undefined),
+                )
+              : mentionsNote(attached);
+        const readablesState = options.readables === false ? undefined : pageStateOf(body.readables, options.readables);
+        const pageState = [attachedNote, readablesState].filter(Boolean).join('\n\n') || undefined;
         const toModel = async (list: UIMessage[]) => {
           const converted = await convertToModelMessages(
             options.attachments ? await resolveAttachments(list, user.id, options.attachments.store) : list,
@@ -596,10 +661,10 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
             tools,
             maxSteps,
             signal,
-            ...(discovered && { activeTools: () => discovered.active(forced) }),
-            ...(forced && {
-              toolChoice: (step: number) => (step === 0 ? { type: 'tool' as const, toolName: forced } : 'auto'),
+            ...((discovered || (forced && askerNames.length)) && {
+              activeTools: (step: number) => firstStepActive(step) ?? discovered?.active(forced),
             }),
+            ...(forced && { toolChoice: (step: number) => firstStepChoice(step) }),
             inbox: () => run!.inbox.splice(0),
             forClient: (name, output) => forClient(name, output),
             toolErrorText,
@@ -634,12 +699,13 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
               messages: await toModel(prepared),
               tools,
               ...((forced || discovered) && {
-                prepareStep: ({ stepNumber }: { stepNumber: number }) => ({
-                  ...(discovered && { activeTools: discovered.active(forced) }),
-                  ...(forced && {
-                    toolChoice: stepNumber === 0 ? { type: 'tool' as const, toolName: forced } : ('auto' as const),
-                  }),
-                }),
+                prepareStep: ({ stepNumber }: { stepNumber: number }) => {
+                  const active = firstStepActive(stepNumber) ?? discovered?.active(forced);
+                  return {
+                    ...(active && { activeTools: active }),
+                    ...(forced && { toolChoice: firstStepChoice(stepNumber) }),
+                  };
+                },
               }),
               stopWhen: stepCountIs(maxSteps),
               abortSignal: signal,
@@ -786,6 +852,22 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
     });
   }
 
+  /** GET `?context=<json>`: what `@` offers this user on this page. */
+  async function mentionOptions(request: Request): Promise<Response> {
+    const list = options.mentions && typeof options.mentions === 'object' ? options.mentions.list : undefined;
+    if (!list) throw new ChatError(404, 'Mentions are not listed by the server');
+    const user = await authenticate(request);
+    const sent = new URL(request.url).searchParams.get('context');
+    let context: unknown;
+    try {
+      context = sent ? JSON.parse(sent) : undefined;
+    } catch {
+      throw new ChatError(400, 'Send context as JSON');
+    }
+    const page = await resolvePage(context, user, request);
+    return json(200, { mentions: await list({ user, page, request }) });
+  }
+
   /** Turns the errors a client caused into JSON responses. */
   const respond = (run: (request: Request) => Promise<Response>) => async (request: Request) => {
     try {
@@ -800,7 +882,7 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
   };
 
   let cachedManifest: ReturnType<typeof createManifest> | undefined;
-  const manifest = () => (cachedManifest ??= createManifest(options.tools));
+  const manifest = () => (cachedManifest ??= createManifest(everyTool));
 
   const endpoints = {
     /** POST: sends a message or answers, and streams the reply. */
@@ -827,6 +909,9 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
     /** GET `?id=`: an attachment's bytes, for its owner. */
     file: respond(file),
 
+    /** GET `?context=<json>`: what `@` offers on this page (`mentions.list`). */
+    mentions: respond(mentionOptions),
+
     /** GET `?threadId=` (or `/:threadId/stream`): follows a live reply. */
     stream: respond(follow),
 
@@ -849,6 +934,7 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
         action: { POST: endpoints.action },
         upload: { POST: endpoints.upload },
         file: { GET: endpoints.file },
+        mentions: { GET: endpoints.mentions },
         manifest: { GET: endpoints.manifest },
         stream: { GET: endpoints.stream },
       };

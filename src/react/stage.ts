@@ -50,6 +50,7 @@ export function useChatStage<ITEM>({ chatId, mobile = false }: { chatId: string;
   const context = useMemo(
     () => ({
       openId: stage?.id,
+      mobile,
       open: (id: string, item: ITEM) => {
         const maximize = !mobile && !fullscreen;
         if (maximize) setFullscreen(true);

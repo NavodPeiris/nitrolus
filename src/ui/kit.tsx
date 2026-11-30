@@ -31,7 +31,12 @@ export type IconName =
   | 'image'
   | 'video'
   | 'audio'
-  | 'globe';
+  | 'globe'
+  | 'sparkle'
+  | 'chart'
+  | 'link'
+  | 'bolt'
+  | 'at';
 
 /**
  * What an app injects into the chat components: its own link (a router's,
@@ -140,6 +145,16 @@ const svg = (path: ReactNode, fill = false) =>
 
 const DEFAULT_ICONS: Record<IconName, IconComponent> = {
   'chevron-down': svg(<path d="m6 9 6 6 6-6" />),
+  sparkle: svg(<path d="M12 3.5c.5 3.9 2.6 6 6.5 6.5-3.9.5-6 2.6-6.5 6.5-.5-3.9-2.6-6-6.5-6.5 3.9-.5 6-2.6 6.5-6.5ZM18.5 15.5c.2 1.4.9 2.1 2.3 2.3-1.4.2-2.1.9-2.3 2.3-.2-1.4-.9-2.1-2.3-2.3 1.4-.2 2.1-.9 2.3-2.3Z" />),
+  chart: svg(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />),
+  link: svg(<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" />),
+  bolt: svg(<path d="M13 2 4 14h7l-1 8 9-12h-7z" />),
+  at: svg(
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
+    </>,
+  ),
   'chevron-right': svg(<path d="m9 6 6 6-6 6" />),
   copy: svg(
     <>
@@ -237,7 +252,8 @@ const DEFAULT_ICONS: Record<IconName, IconComponent> = {
 
 /** The app's icon for `name`, or the default. */
 export function KitIcon({ name, className }: { name: IconName; className?: string }) {
-  const Icon = useUiKit().icons?.[name] ?? DEFAULT_ICONS[name];
+  // A name the kit doesn't know (e.g. a tool's `command.icon` typo) shows a spark.
+  const Icon = useUiKit().icons?.[name] ?? DEFAULT_ICONS[name] ?? DEFAULT_ICONS.sparkle;
   return <Icon className={className} aria-hidden="true" />;
 }
 

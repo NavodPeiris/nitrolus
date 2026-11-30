@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { KitIcon, KitLink, usePart, useUiKit, type IconComponent } from './kit.js';
+import { SpotlightFrame } from './spotlight.js';
 
 /** A chip's color: what it says about the content, e.g. green for done or
  * easy, red for hard. Neutral for plain facts like a duration. */
@@ -33,15 +34,15 @@ export function Card({
   /** A card inside another card: one surface lower, so it reads as part
    * of it. */
   inset?: boolean;
-  /** Use the app's `CardFrame` (e.g. a pointer spotlight). Never for an
-   * inset card. */
+  /** Use the card frame: the app's `CardFrame`, else the pointer spotlight
+   * (`SpotlightFrame`). Never for an inset card. */
   frame?: boolean;
   className?: string;
 }) {
   const part = usePart();
-  const { CardFrame } = useUiKit();
+  const { CardFrame = SpotlightFrame } = useUiKit();
   const classes = part('card', 'nl-card', inset ? 'nl-card-inset' : 'nl-card-standalone', linked && 'nl-card-linked', className);
-  if (inset || !frame || !CardFrame) return <div className={classes}>{children}</div>;
+  if (inset || !frame) return <div className={classes}>{children}</div>;
   return <CardFrame className={classes}>{children}</CardFrame>;
 }
 

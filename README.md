@@ -90,6 +90,7 @@ also available alone (`chat.handler`, `chat.history`, ...).
 - **Taint and approvals.** Calls made after untrusted content entered the context follow their tool's `taintPolicy`.
 - **One reply at a time.** A message sent while a reply streams queues, interrupts it, or steers it.
 - **Page state.** The readables the client sends (`useChatReadable`) go to the model at the start of the turn's message, never saved with the thread. `readables: false` ignores them.
+- **`@` items.** The items the user attached with `@` (`useAssistant({ mentions })`) go to the model with the latest message: by default their kinds, titles and ids, as data. The client only says which items, so look them up: `mentions: { resolve: (item, turn) => ({ title, details }) }` gives each item's details from your data (its content, or how to read it with a tool) and drops the ones it returns nothing for, such as ids the user can't see. Without it the model gets only the client's titles. `mentions: (items, turn) => note` writes the whole note yourself. `mentions: false` ignores them.
 - **Outcomes.** `onTurnEnd` gets `outcomes`: how each `outcome: 'execution'` tool call ended, decided by the call, never by the model's text.
 
 On the client:
@@ -149,9 +150,11 @@ Each request carries the page `context`, the chat's `title`, the page's
 readables (`useChatReadable`, which `createChat` gives the model with that
 turn only) and the turn's `toolChoice`.
 
-**A runnable example** is in [`examples/tutor`](examples/tutor): a lesson
-page with a tutor beside it, offline with a demo model or live with an
-OpenAI key.
+**A runnable example** is in [`examples/tutor/nitrolus`](examples/tutor/nitrolus): a lesson
+page with a SQL tutor beside it (21 tools, real queries, code walkthroughs),
+offline with a demo model or live through OpenRouter. The same app is rebuilt
+with Mastra, CopilotKit, the AI SDK and TanStack AI next to it: each took 5.5 to
+6 times the code ([`examples/tutor/COMPARISON.md`](examples/tutor/COMPARISON.md)).
 
 **`AssistantInspector`** is a developer panel for one assistant: its state,
 each message's parts, every request with its body and status, and what the
@@ -170,8 +173,9 @@ page sends. Render it in development only.
 | `initial: { messages, title, chatId }` | Start from a conversation; a `chatId` alone loads it from the server |
 | `persist: false` | Start fresh on every mount |
 | `allowed` | Whether the user may send (e.g. their plan); `onRefused` says why a send didn't go out |
-| `commands` | The `/` commands; `prefill(text, toolChoice)` picks one by name |
-| `attachments: { policy, upload, toolChoice }` | Check, read and upload files before the turn goes out |
+| `commands` | The `/` commands (by default each tool's `command`: its `hint` beside the name, and an icon and colour that fit, or its own `icon` and `tone`); `prefill(text, toolChoice)` picks one by name |
+| `mentions` | What `@` can add to a message (`{ id, title, source }`), or `'server'` to load it from `createChat's` `mentions.list` for the page, so it's defined once. Picked items show as chips on the message and go to the server on `metadata.mentions` |
+| `attachments: { policy, upload, fileUrl, toolChoice }` | Check, read and upload files before the turn goes out, and show sent ones. `chatAttachments(api)` sets `upload` and `fileUrl` for a `createChat` endpoint with `attachments` on. Without `attachments`, the panel has no attach button |
 | `emptyReply`, `busy`, `sendAutomaticallyWhen` | Retry empty replies; hold sends while a question waits for its answer; continue after tool answers |
 | `beforeSend` | Check or prepare a turn before it goes out; resolve `false` to keep it |
 | `onSend`, `onData`, `onFinish`, `onFailure` | Analytics, data parts, each turn's `outcome`, failures with a `retry` |
@@ -184,6 +188,16 @@ toolChoice })`, `submit()` (the message box), `prefill`, `edit`, `stop`,
 from the server), `outputs` and `stage` (`open`, `close`, `fullscreen`, and a
 `context` for results in the thread).
 
+Out of the box the panel looks like a finished product:
+- **Panel and header:** a soft glow falls from the top of the panel, and the header shows the avatar beside a text `brand`.
+- **Empty state:** the avatar sits above the greeting with a halo behind it.
+- **Messages:** the user's messages are lit bubbles with copy and, on the latest one, edit. The assistant's replies are open markdown with copy.
+- **Tool calls and reasoning:** a reasoning model's thinking shows as a live "Thinking..." step (then "Thought it through"), so a long think isn't a blank wait. Each run of steps folds into one line showing the latest step, with +N to expand to all of them, as AB does. An `activity` tool is always a line. A tool with a card shows as a line while it runs or if it fails; once done its line stays in the steps and its card follows them. Lines use the tool's `ui.labels` (`builtinUi(component, { labels })` for card tools), or labels made from its name. Only final results show as cards, as in AB: a tool marked `ui.lookup` (a fetch, a search, a query on the way to an answer) stays a line while the reply streams and whenever a later call shows another tool's card or asks a question.
+- **While waiting:** a thinking line shows the avatar, or the `/command` the turn was sent with. A button brings you back to the latest message after you scroll up.
+- **Message box:** `MessageComposer` in a glowing ring, with the hook's `/` commands, attachments, dictation and the reply's suggestions as chips.
+
+`avatar` replaces the default spark, or pass `null` for none. `AssistantThread` is the same thread on its own, for a layout of your own.
+
 `AssistantPanel` takes your own part wherever the product needs one:
 
 ```tsx
@@ -193,12 +207,45 @@ from the server), `outputs` and `stage` (`open`, `close`, `fullscreen`, and a
   meta={<CreditsLeft />}
   actions={{ fullscreen: isDesktop }}
   renderers={{ "add-to-cart": CartCard }} // or conversation={<Thread />}
+  Markdown={ReplyText} // the assistant's text; the built-in Markdown by default
   composer={<MyComposer composer={assistant.composer} onSubmit={assistant.submit} />}
   empty={{ title: "Hi!", starters }}
   history={<HistoryList onSelect={assistant.history.select} />}
   outputs={{ items: results, render: (r) => <Card result={r} />, empty: "Nothing yet" }}
   stage={(item, close) => <Player item={item} onClose={close} />}
 />
+```
+
+**On a phone, or anywhere the chat shouldn't take a column,** `AssistantSheet`
+puts the same panel in a sheet that a floating button opens. It slides in from
+the right on a wide screen and up from the bottom on `mobile`, where the
+handle drags it between heights. It takes `AssistantPanel`'s props, plus
+`open`/`onOpenChange` to drive it yourself, `launcher={false}` for no button
+and `modal` for a backdrop. The page stays usable by default, so the assistant
+can read what the user does there. It opens when a turn starts (e.g. a button
+on the page calls `assistant.send`). Closing only hides it: a reply keeps
+streaming. With `mobile`, an opened result such as a walkthrough fills the
+chat window in the thread's place instead of opening beside it, and the
+fullscreen button is hidden:
+
+`AssistantLauncher` is that floating button on its own, to open an
+`AssistantPanel` in a layout of yours. Keep the open state in your page and
+both work the same way:
+
+```tsx
+const mobile = useMediaQuery("(max-width: 800px)"); // nitrolus/react
+const assistant = useAssistant({ api: "/api/chat", mobile });
+const [open, setOpen] = useState(false);
+const panel = { assistant, brand: "Tutor", empty: { title: "Ask me" } };
+
+if (mobile) return <AssistantSheet {...panel} open={open} onOpenChange={setOpen} />;
+return open ? (
+  <aside className="chat">
+    <AssistantPanel {...panel} onClose={() => setOpen(false)} />
+  </aside>
+) : (
+  <AssistantLauncher label="Open Tutor" onClick={() => setOpen(true)} />
+);
 ```
 
 The pieces underneath are exported too, for a layout of your own:
@@ -211,8 +258,9 @@ The pieces underneath are exported too, for a layout of your own:
 - **`useAssistantChat({ id, transport, ... })`:** a `SharedChat` with
   empty-reply retries, failed turns offered back as a Retry, uploads before
   sending, and the session cache kept current.
-- **`useChatStage({ chatId })`:** fullscreen and a result opened beside the
-  thread; Escape closes the stage first.
+- **`useChatStage({ chatId, mobile })`:** fullscreen and a result opened
+  beside the thread (in its place with `mobile`); Escape closes the stage
+  first.
 - **`useComposerState()`:** the message box's text, files, pasted snippets,
   `/` command and `@` mentions, with `prefill`, `message()` and `reset()`.
 
@@ -283,7 +331,7 @@ export const quiz = defineTool({
   },
   ui: { kind: "card" },
   effects: { invalidates: ["progress"] },
-  command: { slash: "/quiz", hint: "Test yourself" },
+  command: { slash: "quiz", hint: "Test yourself", icon: "question", tone: "warning" },
   availableOn: ["lesson"],
 });
 
@@ -324,6 +372,20 @@ Sample savings are estimated tokens, measured on synthetic payloads. Each took u
 - **Without `createChat`:** use the `compressToolResults({ store })` middleware with `memoryCompressionStore()`. Add `inspectTool((ref) => store.get(ref))` to your tools.
 
 The approach follows [Headroom](https://github.com/headroomlabs-ai/headroom): content-aware compression, markers, and retrieving originals on demand. Headroom compresses prose with a learned model; nitrolus uses only deterministic rules and adds no dependencies.
+
+### Code mode: programs that call tools
+
+```ts
+createChat({ ..., codeMode: true }); // or { route, lazy, limits }
+// pnpm add quickjs-emscripten-core @jitl/quickjs-wasmfile-release-sync
+```
+
+The model writes a short JavaScript program that calls tools (`run-code`), run in a fresh QuickJS sandbox per call: no network, files, timers or modules; limits on time, CPU, memory, calls and sizes. One call does what took several (parallel lookups with `Promise.all`, filtering, exact arithmetic), and the model only reads what the program returns.
+
+- **The cache holds.** The tool list is fixed: the direct tools plus `run-code` (whose description holds the callable tools as TypeScript signatures), and `discover-tools` when some are `lazy`. Lazy tools are listed by name; their signatures come back as a tool result, so finding a tool never changes the tool list or anything earlier in the prompt.
+- **What runs where** (`route`): server tools are called from code. Questions, approvals, client tools, page-specific tools, tools whose tainted calls need approval, and tools with a card stay direct, so a chart or a plan still renders. A `lookup` card tool or a tool with a `/` command is both.
+- **The chat sees every call.** A program's calls stream as preliminary results and show as steps in the steps line (`ui.innerCalls`), and they are stored with the reply. Sealed fields never reach the program.
+- **Use it with a capable model.** Small models write weaker programs than tool calls; turn it on per chat where it pays.
 
 ### Many tools: discovery that keeps the cache
 
@@ -469,7 +531,7 @@ const { tools } = artifactTools({
 - **Viewing:**
   - `viewerShellHtml()` and `VIEWER_SHELL_HEADERS` run the page inside two nested sandboxes with an opaque origin.
   - `ArtifactViewer` adds revisions, theme switching and download.
-  - `artifactCard` is the tool card.
+  - `artifactCard` is the tool card: by default a lit card (name, revision) that opens the page in a modal dialog, as AB shows pages; `display: "inline"` puts the viewer in the thread. `ArtifactOpenCard` and `ArtifactDialog` are exported for your own.
 - **Routes:** `artifactRoutes` covers list, read, revisions, content, rename and delete.
 - **Budget and deadline per turn:**
   - `artifactTurn({ deadline })` shares one call budget (`artifactCallBudget()`, 5 by default) across every create and revise in a chat turn. Retries count, so asking again never starts a fresh budget.
@@ -717,11 +779,44 @@ Ready-made pieces for a chat thread, styled on the `--nl-*` variables:
 
 The composer and attachments keep their defaults in `@layer nitrolus`, so an app's own classes for their parts always win over them.
 
+### Markdown
+
+`Markdown` renders the assistant's replies in `AssistantPanel`'s default thread and the quiz's text. It's built on [TanStack Markdown](https://github.com/TanStack/markdown), about 7 KB gzipped with no dependencies of its own.
+
+- **Safe:** it renders React elements, never `innerHTML`. Raw HTML shows as text, and unsafe link protocols such as `javascript:` are removed.
+- **Streaming:** each top-level block is memoized, so while a reply streams only the block being written renders again. An open code fence shows as code as it arrives, and a half-started list item or heading is held back. An unclosed `**` or link shows as typed until it closes.
+- **Supported syntax:** headings, emphasis, strikethrough, inline code, code blocks, lists and task lists, tables (they scroll inside the message), blockquotes, links, images and footnotes. It isn't a complete CommonMark or GFM parser.
+- **Links:** they open in a new tab.
+- **`inline`:** renders a single paragraph without a `<p>`, for titles and labels.
+- **`components`:** replaces the element for any tag (`a`, `pre`, `table`, ...).
+
+Code blocks are plain unless you pass a `highlighter`. [TanStack Highlight](https://github.com/TanStack/highlight) adds about 5 KB gzipped for six languages; import only the ones you need. Its colours follow the theme through the `--nl-code-*` variables:
+
+```tsx
+import { createHighlighter } from '@tanstack/highlight/core';
+import { sql } from '@tanstack/highlight/languages/sql';
+import { createTanStackMarkdownHighlighter } from '@tanstack/highlight/markdown';
+import { AssistantPanel, Markdown } from 'nitrolus/ui';
+
+const highlighter = createTanStackMarkdownHighlighter(createHighlighter({ languages: [sql] }));
+// Defined outside render, so the thread keeps its memoized blocks.
+const ReplyText = ({ value }: { value: string }) => <Markdown value={value} highlighter={highlighter} />;
+
+<AssistantPanel assistant={assistant} brand="Tutor" Markdown={ReplyText} empty={{ title: 'Ask me' }} />;
+```
+
+Pass any other renderer as `Markdown` instead, such as Streamdown or your editor's viewer.
+
 `nitrolus/openui/explainer` builds an OpenUI catalog for interactive explanations: `explainerCatalog()` is the general core (text, callouts, code in 22 languages, tables, charts, stats, steps, tabs, controls, quizzes), and `explainerCatalog({ packs: [dataExplainerPack] })` adds data analysis (`@Join`, `@GroupBy`, set-operation Venn diagrams, join row tones). Render a catalog with `createExplainerLibrary(catalog)` from `nitrolus/openui/explainer/react`. `fullExplainerCatalog` and `explainerLibrary` are core + data, unchanged from before. Load `nitrolus/openui/explainer.css` with it.
 
 Restyle at three levels:
 
 1. **Variables.** Map your design tokens to `--nl-*` on `:root`. The defaults have zero specificity, so your mapping always wins.
+   - **Defaults:** zinc neutrals with a violet accent, in light and dark.
+   - **`--nl-glow` and `--nl-glow-strong`:** colour the panel's glow, the message box ring, the send key and the avatar.
+   - **`--nl-surface-sheen` and `--nl-card-shadow`:** give cards, starters, menus and bubbles their lit edge.
+   - **`.nl-gradient-text`:** fades a word into the glow, e.g. the assistant's name in the greeting.
+   - **Pointer spotlight:** cards and built-in tool UIs light up near the pointer, with a coloured ring inside the border and a soft wash of colour. One shared listener updates every card in a single frame. Use `SpotlightFrame` or `useSpotlight` for elements of your own, or pass your own `UiKit.CardFrame` to replace it.
 2. **Class names.** Add your own classes to a part with `UiKit.classNames`, e.g. `{ card: 'my-card', 'explainer.code': 'my-code' }`.
 3. **Parts.** Inject your router link, image, card frame, button, tooltip, icons, and the explainer's select, switch, tabs, progress, badge, chart plot and code colouring:
 
@@ -736,12 +831,18 @@ import 'nitrolus/ui/styles.css';
 
 ## Built-in tool UIs
 
+**Question tools in every chat.** As in AB's chat, `createChat` gives every chat `single-choice-question`, `multi-choice-question` and `text-input-question` (`inputCollectionTools`): no `execute`, so the turn pauses on a card until the user answers, then goes on. They're offered on every step, and beside a forced tool on its first step (`toolChoice: "required"`), so a slash command can ask what it needs before running instead of guessing. The client knows them even when its manifest is built by hand. A tool of yours with the same name wins; `inputCollection: false` leaves them out.
+
 | Component       | Role             | Use it for                                                 |
 | --------------- | ---------------- | ---------------------------------------------------------- |
 | `option-list`   | The user answers | Pick one or several options                                |
 | `text-prompt`   | The user answers | A short written answer                                     |
 | `approval`      | The user answers | Approve or deny an action, with a destructive variant      |
 | `question-flow` | The user answers | Several questions, one step at a time                      |
+| `single-choice` | The user answers | One question, pick one option (A, B, C... cards)           |
+| `multi-choice`  | The user answers | One question, pick one or more options                     |
+| `text-input`    | The user answers | One question answered in words                             |
+| `walkthrough`   | Shows output     | A code walkthrough played step by step (`walkthroughTool()`, as AB has it): the code with the running lines lit and the data after each step; a card opens it beside the thread |
 | `plan`          | Shows output     | A checklist with statuses                                  |
 | `link-list`     | Shows output     | Links with context                                         |
 | `data-table`    | Shows output     | Formatted, sortable rows                                   |
@@ -755,6 +856,7 @@ import 'nitrolus/ui/styles.css';
 import { askTools, builtinUi, showTool, planSchema } from 'nitrolus/builtins';
 
 const askFormat = askTools.optionList({ name: 'ask-format', description: 'Ask which export format.' });
+// Also askTools.singleChoice, .multiChoice and .textInput (output { value }, { values }, { text }, null when skipped).
 const studyPlan = defineTool({ ..., output: planSchema, ui: builtinUi('plan') });
 
 // Generative UI from a catalog: the model composes blocks, checked per component.

@@ -113,7 +113,13 @@ describe('createChat.fetch', () => {
       threads: memoryThreadStore(),
     });
     const manifest = await (await chat.fetch(new Request('http://test/api/chat/manifest'))).json();
-    expect(manifest.tools.map((t: { name: string }) => t.name)).toEqual(['ping']);
+    // The app's tools, then the question tools every chat gets.
+    expect(manifest.tools.map((t: { name: string }) => t.name)).toEqual([
+      'ping',
+      'single-choice-question',
+      'multi-choice-question',
+      'text-input-question',
+    ]);
     expect(manifest.tools[0].description).toBeUndefined();
     expect(await (await chat.fetch(post({ threadId: 't1', message: userMessage('m1', 'ping') }))).text()).toContain('pong');
     expect((await chat.fetch(new Request('http://test/api/chat?threadId=t1'))).status).toBe(200);
