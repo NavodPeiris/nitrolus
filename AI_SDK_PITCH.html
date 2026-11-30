@@ -1,0 +1,1072 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nitrolus Pitch</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="color-scheme" content="light dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: one slide per screen, content column up to 1120px, bottom control bar.
+   Colour code used on every slide: amber = today's kit, cobalt = Nitrolus. */
+:root {
+  --paper: #f3f5fa;
+  --surface: #ffffff;
+  --ink: #121a30;
+  --muted: #59627e;
+  --line: #d8dded;
+  --nitro: #2443d6;
+  --nitro-ink: #ffffff;
+  --nitro-soft: #e4e9ff;
+  --today: #9c5a00;
+  --today-soft: #fff0d8;
+  --display: "Unbounded", "Arial Black", system-ui, sans-serif;
+  --body: "Hanken Grotesk", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0d1120; --surface: #151b2f; --ink: #e8ebf5; --muted: #9aa3bf; --line: #283152;
+    --nitro: #8fa3ff; --nitro-ink: #0d1120; --nitro-soft: #1c2552; --today: #f3b64b; --today-soft: #33260e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0d1120; --surface: #151b2f; --ink: #e8ebf5; --muted: #9aa3bf; --line: #283152;
+  --nitro: #8fa3ff; --nitro-ink: #0d1120; --nitro-soft: #1c2552; --today: #f3b64b; --today-soft: #33260e;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 clamp(15px, 0.55vw + 12px, 19px)/1.5 var(--body);
+  -webkit-font-smoothing: antialiased;
+}
+[hidden] { display: none !important; }
+
+.deck { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+#slides { min-height: 0; display: flex; flex-direction: column; }
+#slides > .slide { flex: 1; min-height: 0; }
+
+.slide {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding-block: clamp(20px, 5vh, 56px);
+  padding-left: max(clamp(16px, 5vw, 72px), env(safe-area-inset-left, 0px));
+  padding-right: max(clamp(16px, 5vw, 72px), env(safe-area-inset-right, 0px));
+  outline: none;
+}
+.slide > .inner {
+  margin: auto;
+  width: 100%;
+  max-width: 1120px;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(16px, 2.6vh, 28px);
+  animation: enter 0.35s ease-out;
+}
+@keyframes enter { from { transform: translateX(14px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .slide > .inner { animation: none; } }
+
+/* Type */
+.eyebrow {
+  font: 500 0.72rem/1 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h1 {
+  font: 700 clamp(52px, 10vw, 132px)/0.95 var(--display);
+  letter-spacing: -0.035em;
+  color: var(--nitro);
+}
+h2 {
+  font: 700 clamp(24px, 2.9vw, 44px)/1.14 var(--display);
+  letter-spacing: -0.02em;
+  max-width: 24ch;
+}
+h3 { font: 700 1.06rem/1.3 var(--body); }
+p { margin: 0; max-width: 64ch; }
+.lead { font-size: clamp(18px, 1.1vw + 12px, 26px); line-height: 1.4; max-width: 34ch; }
+.sub { color: var(--muted); }
+.small { font-size: 0.86rem; color: var(--muted); }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.today-t { color: var(--today); }
+.nitro-t { color: var(--nitro); }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: 600 0.78rem/1 var(--body);
+  letter-spacing: 0.04em;
+  padding: 6px 10px;
+  border-radius: 999px;
+  width: fit-content;
+}
+.chip.today { background: var(--today-soft); color: var(--today); }
+.chip.nitro { background: var(--nitro-soft); color: var(--nitro); }
+
+/* Generic grids */
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(20px, 3vw, 48px); }
+.cover { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 64px); align-items: center; }
+@media (max-width: 820px) { .two, .cover { grid-template-columns: minmax(0, 1fr); } }
+
+/* Cover chat mock */
+.chat {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px;
+  display: flex; flex-direction: column; gap: 12px;
+  box-shadow: 0 18px 40px -24px rgba(18, 26, 48, 0.35);
+  font-size: 0.92rem;
+}
+.chat-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.bubble { padding: 10px 14px; border-radius: 14px; max-width: 88%; }
+.bubble.me { align-self: flex-end; background: var(--nitro); color: var(--nitro-ink); border-bottom-right-radius: 4px; }
+.bubble.ai { background: var(--paper); border-bottom-left-radius: 4px; }
+.activity { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 0.84rem; }
+.activity span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--nitro); margin-right: 8px; vertical-align: 1px; }
+.road { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.road-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.road-steps i { height: 8px; border-radius: 4px; background: var(--nitro-soft); }
+.road-steps i:first-child { background: var(--nitro); }
+.caret { display: inline-block; width: 2px; height: 1em; background: var(--nitro); vertical-align: -2px; margin-left: 2px; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+
+/* Talks / does */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 640px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+.panel ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; }
+.note {
+  border-left: 3px solid var(--nitro);
+  padding: 4px 0 4px 14px;
+  color: var(--muted);
+  max-width: 70ch;
+}
+
+/* Flow steps (a real sequence, so numbered) */
+.flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; counter-reset: step; }
+.flow li { counter-increment: step; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.flow li::before { content: counter(step); font: 700 1.4rem/1 var(--display); color: var(--nitro); }
+.flow li.loop { border-color: var(--nitro); background: var(--nitro-soft); }
+.flow .who { font: 500 0.7rem/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+@media (max-width: 980px) { .flow { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); } }
+
+/* Pain numbers */
+.pains { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 980px) { .pains { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .pains { grid-template-columns: minmax(0, 1fr); } }
+.pain { background: var(--today-soft); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+.pain .num { font: 700 clamp(26px, 2.6vw, 38px)/1 var(--display); color: var(--today); letter-spacing: -0.02em; }
+
+/* Relay */
+.relay { display: flex; flex-direction: column; gap: 22px; }
+.lane { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; align-items: center; }
+@media (max-width: 640px) { .lane { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
+.track { display: flex; align-items: center; gap: 0; min-width: 0; }
+.track.hops { flex-wrap: wrap; gap: 6px; }
+.track.hops i { width: clamp(10px, 1.6vw, 18px); aspect-ratio: 1; border-radius: 50%; background: var(--today); }
+.track.one .line { flex: 1; height: 4px; border-radius: 2px; background: var(--nitro); }
+.track.one .dot { width: clamp(14px, 2vw, 22px); aspect-ratio: 1; border-radius: 50%; background: var(--nitro); flex: none; }
+.track.one .end { width: 0; height: 0; border-left: 12px solid var(--nitro); border-top: 8px solid transparent; border-bottom: 8px solid transparent; flex: none; }
+
+/* Architecture */
+.arch {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) 40px minmax(0, 1fr) 40px minmax(0, 1.55fr) 40px minmax(0, 1fr);
+  align-items: stretch;
+}
+.zone { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.zone-label { font: 500 0.68rem/1.2 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); min-height: 1.2em; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; }
+.box h3 { font-size: 0.98rem; }
+.box.nitro { border: 1.5px solid var(--nitro); background: var(--nitro-soft); }
+.box.grow { flex: 1; }
+.mods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.mod { background: var(--surface); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 3px; font-size: 0.8rem; }
+.mod b { font-size: 0.86rem; color: var(--nitro); }
+.feat.swap p { color: var(--ink); }
+.arrow { display: flex; align-items: center; justify-content: center; color: var(--muted); padding-top: 1.4em; }
+.arrow svg { width: 26px; height: 26px; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+@media (max-width: 980px) {
+  .arch { grid-template-columns: minmax(0, 1fr); }
+  .arrow { padding: 4px 0; }
+  .arrow svg { transform: rotate(90deg); }
+}
+
+/* Before / after */
+.vs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(20px, 3vw, 44px); }
+@media (max-width: 820px) { .vs { grid-template-columns: minmax(0, 1fr); } }
+.side { display: flex; flex-direction: column; gap: 14px; }
+.steps { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 8px; }
+.steps li::marker { font: 700 0.9em var(--mono); }
+.side.today .steps li::marker { color: var(--today); }
+.side.nitro .steps li::marker { color: var(--nitro); }
+.verdict { font-weight: 700; padding-top: 12px; border-top: 1px solid var(--line); }
+
+.skill { background: var(--surface); border: 1.5px solid var(--nitro); border-radius: 14px; padding: 6px 16px; }
+.skill dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.skill dt, .skill dd { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 0.88rem; }
+.skill dt { font: 500 0.7rem/1.9 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding-right: 16px; }
+.skill dl > :nth-last-child(-n+2) { border-bottom: 0; }
+
+/* Tool UI states */
+.states { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 980px) { .states { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .states { grid-template-columns: minmax(0, 1fr); } }
+.state { display: flex; flex-direction: column; gap: 8px; }
+.state-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.state-name { font-weight: 700; font-size: 0.92rem; }
+.tag { font: 500 0.64rem/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; padding: 5px 7px; border-radius: 6px; white-space: nowrap; }
+.tag.built { background: var(--paper); color: var(--muted); border: 1px solid var(--line); }
+.tag.yours { background: var(--nitro); color: var(--nitro-ink); }
+.mini { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 0.86rem; min-height: 96px; }
+.mini.custom { border: 1.5px solid var(--nitro); }
+.mini .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mini .muted { color: var(--muted); }
+.mbtn { font: 600 0.78rem/1 var(--body); padding: 7px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
+.mbtn.primary { background: var(--nitro); border-color: var(--nitro); color: var(--nitro-ink); }
+.skel { display: inline-block; height: 0.8em; width: 5em; border-radius: 4px; background: linear-gradient(90deg, var(--line), var(--paper), var(--line)); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; vertical-align: -1px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+.mprog { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.mprog span { display: block; width: 62%; height: 100%; background: var(--nitro); }
+.err { color: var(--today); font-weight: 600; }
+
+/* Contract code and checker */
+.dx { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+@media (max-width: 900px) { .dx { grid-template-columns: minmax(0, 1fr); } }
+.pane { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pane-label { font: 500 0.68rem/1.2 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+pre.code {
+  margin: 0; overflow-x: auto;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px 16px;
+  font: 500 0.8rem/1.6 var(--mono);
+  color: var(--ink);
+}
+pre.code.contract { border: 1.5px solid var(--nitro); }
+pre.code .c { color: var(--muted); }
+pre.code .k { color: var(--nitro); }
+pre.code .bad { color: var(--today); }
+.gets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 20px; margin: 0; padding: 0; list-style: none; font-size: 0.9rem; }
+@media (max-width: 900px) { .gets { grid-template-columns: minmax(0, 1fr); } }
+.gets li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.gets li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--nitro); transform: translateY(-1px); }
+
+/* Kinds of skills */
+.kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 760px) { .kinds { grid-template-columns: minmax(0, 1fr); } }
+.kind { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: center; }
+@media (max-width: 1100px) { .kind { grid-template-columns: minmax(0, 1fr); } }
+.kind-text { display: flex; flex-direction: column; gap: 6px; }
+.kind-text p { font-size: 0.88rem; color: var(--muted); }
+.kind .mini { min-height: 0; background: var(--paper); }
+.opts { display: flex; gap: 6px; flex-wrap: wrap; }
+.opt { font: 600 0.8rem/1 var(--body); padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+.opt.on { border-color: var(--nitro); color: var(--nitro); background: var(--nitro-soft); }
+.composer { position: relative; display: flex; flex-direction: column; gap: 6px; max-width: 520px; }
+.pop { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; font-size: 0.86rem; box-shadow: 0 12px 28px -18px rgba(18, 26, 48, 0.4); }
+.pop span { padding: 6px 8px; border-radius: 6px; display: flex; gap: 12px; }
+.pop span:first-child { background: var(--nitro-soft); }
+.pop .mono { color: var(--nitro); min-width: 7ch; }
+.inputbox { border: 1.5px solid var(--nitro); border-radius: 10px; padding: 10px 12px; background: var(--surface); font-family: var(--mono); font-size: 0.86rem; }
+
+/* Components as answers */
+.gen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(20px, 3vw, 44px); align-items: center; }
+@media (max-width: 900px) { .gen { grid-template-columns: minmax(0, 1fr); } }
+.bul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.bul li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.bul li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--nitro); transform: translateY(-1px); }
+.group-line { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.84rem; border: 1px dashed var(--line); border-radius: 8px; padding: 7px 10px; width: fit-content; }
+.group-line svg { width: 12px; height: 12px; }
+.cmp { border: 1.5px solid var(--nitro); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.cmp-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--nitro-soft); font-size: 0.8rem; gap: 8px; flex-wrap: wrap; }
+.cmp table { min-width: 0; font-size: 0.84rem; }
+.cmp th, .cmp td { padding: 8px 12px; }
+.cmp td.v { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* Inspector timeline (bars drawn to one 0-1500 ms scale) */
+.insp { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.insp-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 0.86rem; }
+.tl { display: flex; flex-direction: column; gap: 8px; }
+.tl-row { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: center; font-size: 0.82rem; }
+@media (max-width: 640px) { .tl-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+.tl-track { position: relative; height: 16px; background: var(--paper); border-radius: 4px; }
+.tl-bar { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--nitro); }
+.tl-bar.tool { background: var(--nitro-soft); border: 1.5px solid var(--nitro); }
+.tl-axis { position: relative; height: 1.2em; font: 500 0.68rem/1 var(--mono); color: var(--muted); }
+.tl-axis span { position: absolute; top: 0; transform: translateX(-50%); }
+.tl-axis span:first-child { transform: none; }
+.tl-axis span:last-child { transform: translateX(-100%); }
+.stats { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 0.84rem; }
+.stats b { font-variant-numeric: tabular-nums; }
+
+/* Ecosystem */
+.eco { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(20px, 3vw, 44px); }
+@media (max-width: 820px) { .eco { grid-template-columns: minmax(0, 1fr); } }
+.eco-row { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.eco-row h3 { font-size: 0.95rem; }
+.eco-row p { font-size: 0.88rem; color: var(--muted); }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { font: 500 0.76rem/1 var(--body); padding: 6px 9px; border-radius: 6px; background: var(--nitro-soft); color: var(--nitro); }
+.pill.later { background: transparent; color: var(--muted); border: 1px dashed var(--line); }
+
+.callout { background: var(--nitro-soft); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; max-width: 80ch; }
+
+/* Feature cards */
+.feats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 980px) { .feats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .feats { grid-template-columns: minmax(0, 1fr); } }
+.feat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+.feat .for { font: 500 0.66rem/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--nitro); }
+.feat p { font-size: 0.92rem; color: var(--muted); }
+
+/* Table */
+.tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 0.92rem; }
+th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+th { font: 500 0.7rem/1.3 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+td.t { color: var(--today); font-weight: 600; font-variant-numeric: tabular-nums; }
+td.n { color: var(--nitro); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Others */
+.others { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); align-items: start; }
+@media (max-width: 900px) { .others { grid-template-columns: minmax(0, 1fr); } }
+.kits { display: flex; flex-direction: column; }
+.kit { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 0.92rem; }
+.kit:last-child { border-bottom: 0; }
+.kit b { font-weight: 700; }
+@media (max-width: 560px) { .kit { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+.adds { background: var(--nitro-soft); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.adds ol { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 10px; }
+.adds li::marker { color: var(--nitro); font-weight: 700; }
+
+/* Roadmap */
+.phases { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 980px) { .phases { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
+.phase { border-top: 3px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.phase.first { border-top-color: var(--nitro); }
+.phase .pn { font: 700 2rem/1 var(--display); color: var(--nitro); }
+.phase p { font-size: 0.9rem; color: var(--muted); }
+.effort { font: 500 0.68rem/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+
+/* Close */
+.three { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.three li { font: 700 clamp(18px, 1.6vw + 8px, 30px)/1.25 var(--display); letter-spacing: -0.01em; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: baseline; }
+.three li span { font: 400 0.55em/1.4 var(--body); color: var(--muted); letter-spacing: 0; }
+.three li::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--nitro); transform: translateY(-2px); }
+
+/* Control bar */
+.bar {
+  display: flex; align-items: center; gap: 14px;
+  padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.brand { font: 700 0.85rem/1 var(--display); color: var(--nitro); }
+.progress { flex: 1; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.progress span { display: block; height: 100%; width: 0; background: var(--nitro); transition: width 0.25s ease; }
+@media (prefers-reduced-motion: reduce) { .progress span { transition: none; } }
+.count { font: 500 0.8rem/1 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 4.5ch; text-align: right; }
+.hint { font-size: 0.78rem; color: var(--muted); }
+@media (max-width: 700px) { .hint { display: none; } }
+.navbtn {
+  width: 40px; height: 40px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--ink);
+  display: grid; place-items: center; cursor: pointer;
+}
+.navbtn:hover:not(:disabled) { border-color: var(--nitro); color: var(--nitro); }
+.navbtn:disabled { opacity: 0.35; cursor: default; }
+.navbtn:focus-visible, .slide:focus-visible { outline: 2px solid var(--nitro); outline-offset: 2px; }
+.navbtn svg { width: 18px; height: 18px; }
+</style>
+</head>
+<body>
+<div class="deck">
+
+<main id="slides">
+
+<!-- 1. Cover -->
+<section class="slide" id="slide-1" aria-label="Cover" tabindex="-1">
+  <div class="inner">
+    <div class="cover">
+      <div style="display:flex;flex-direction:column;gap:22px">
+        <span class="eyebrow">A new open-source AI SDK</span>
+        <h1>Nitrolus</h1>
+        <p class="lead">The easiest way to build an AI assistant into your product. One kit wires the server, the screen and everything between.</p>
+        <span class="chip nitro">MIT licensed · builds on the Vercel AI SDK</span>
+      </div>
+      <div class="chat" aria-label="Example conversation with a travel assistant">
+        <div class="chat-head"><span>Travel assistant</span><span class="small">Example app</span></div>
+        <div class="bubble me">Move my Friday flight to Saturday morning.</div>
+        <div class="activity"><span>Found your booking</span><span>Checked 6 Saturday flights</span></div>
+        <div class="bubble ai">Done. You're on the 9:40 to Lisbon, same seat and no extra fee<span class="caret" aria-hidden="true"></span></div>
+        <div class="road">
+          <div style="display:flex;justify-content:space-between"><b>Booking changed</b><span class="small mono">SAT 09:40 · LIS</span></div>
+          <div class="small">Seat 14C · Window · No change fee</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. What is a chat agent -->
+<section class="slide" id="slide-2" aria-label="What a chat agent is" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">The basics</span>
+    <h2>A chat agent is an assistant that can talk and also do things</h2>
+    <div class="pair">
+      <div class="panel">
+        <span class="chip nitro">It talks</span>
+        <ul>
+          <li>Answers questions about a product in plain language</li>
+          <li>Explains an error message</li>
+          <li>Summarises a long document</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <span class="chip nitro">It does</span>
+        <ul>
+          <li>Changes a booking or cancels an order</li>
+          <li>Searches a company's own documents</li>
+          <li>Files a support ticket or updates a record</li>
+        </ul>
+      </div>
+    </div>
+    <p class="note">Each action is called a <b>tool</b>. The AI decides when it needs one, and your app runs it. The AI itself is a model, like ChatGPT or Claude, rented from a provider and paid for by the amount of text it reads and writes. Providers count text in <b>tokens</b>, about ¾ of a word each.</p>
+  </div>
+</section>
+
+<!-- 3. How a request flows -->
+<section class="slide" id="slide-3" aria-label="How one request works" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">The basics</span>
+    <h2>What happens when you ask a question</h2>
+    <ol class="flow">
+      <li><span class="who">You</span>Type "Move my Friday flight to Saturday."</li>
+      <li><span class="who">Your app</span>Sends it to the AI model, together with the conversation so far.</li>
+      <li class="loop"><span class="who">AI model</span>Decides it needs a tool: "look up the booking and Saturday flights."</li>
+      <li class="loop"><span class="who">Your server</span>Runs the lookup and hands the results back to the model.</li>
+      <li><span class="who">Your screen</span>The model writes the answer, and it appears word by word.</li>
+    </ol>
+    <p class="note">Steps 3 and 4 can repeat many times in a single answer. That back-and-forth is what makes it an <b>agent</b>. Every repeat means more text read, more waiting and more cost, so how well this loop is run matters a lot.</p>
+  </div>
+</section>
+
+<!-- 4. The problem -->
+<section class="slide" id="slide-4" aria-label="The problem with today's kit" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">The problem</span>
+    <h2>Adding an assistant to a product means wiring a dozen things by hand</h2>
+    <p class="sub">Developers build assistants from ready-made kits. Chat kits cover the chat window, and agent kits cover the server. Everything between the two is left to each team, and that's where most of the work and the bugs are.</p>
+    <div class="pains">
+      <div class="pain"><p>Telling the server which page the user is on, without letting anyone fake it</p></div>
+      <div class="pain"><p>Describing each skill twice, once for the server and once for the screen</p></div>
+      <div class="pain"><p>Pausing to ask the user a question, then checking the answer is genuine</p></div>
+      <div class="pain"><p>Saving conversations, with size limits and two tabs open at once</p></div>
+      <div class="pain"><p>Usage limits per plan, with refunds when a reply fails</p></div>
+      <div class="pain"><p>Uploads and attachments, checked and passed to the AI</p></div>
+      <div class="pain"><p>Keeping secrets, like test answers, out of the browser</p></div>
+      <div class="pain"><p>Refreshing the app's own data after the assistant changes it</p></div>
+    </div>
+    <p class="small">In a real app we studied, this wiring came to about 1,900 lines on the server alone, before tests.</p>
+  </div>
+</section>
+
+<!-- 5. The problem: speed -->
+<section class="slide" id="slide-5" aria-label="The problem: speed" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">The problem, part 2</span>
+    <h2>And the most popular kit slows down as apps grow</h2>
+    <p class="sub">Most teams build on the same popular kit, Vercel's AI SDK. We read its code and measured it.</p>
+    <div class="pains">
+      <div class="pain"><span class="num">2.8 s</span><p>of screen work for one long answer that follows a large tool result. The whole message is copied again for every word.</p></div>
+      <div class="pain"><span class="num">0.6 s</span><p>of server work while the AI fills in a 1,600-field form. Everything written so far is read again for every piece.</p></div>
+      <div class="pain"><span class="num">Keeps going</span><p>after the user leaves, unless the team wires the stop itself. Close the tab and the AI can keep working, and you keep paying.</p></div>
+      <div class="pain"><span class="num">All of it</span><p>By default the whole conversation, attachments included, is sent again with every new message.</p></div>
+    </div>
+    <p class="small">Measured in November 2026 with <span class="mono">pnpm bench</span> in the Nitrolus repo, on one Windows desktop with a stand-in model. The screen figure uses a copy of the way the AI SDK's React state copies each message. Phones are several times slower.</p>
+  </div>
+</section>
+
+<!-- 6. One trip -->
+<section class="slide" id="slide-6" aria-label="Nitrolus in one picture" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">The idea</span>
+    <h2>Today every word passes through layers of hand-offs. In Nitrolus's own engine it makes one trip.</h2>
+    <div class="relay" aria-label="Diagram: many hand-offs today against one trip in Nitrolus">
+      <div class="lane">
+        <span class="chip today">Today's kit</span>
+        <div class="track hops" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="lane">
+        <span class="chip nitro">Nitrolus</span>
+        <div class="track one" aria-hidden="true"><span class="dot"></span><span class="line"></span><span class="end"></span></div>
+      </div>
+    </div>
+    <p>Each hand-off is tiny. With thousands of people chatting at once, they add up: the AI SDK's loop spent about 16 millionths of a second of server work per word, Nitrolus's single-pass engine about 4.</p>
+    <p class="note">Nitrolus is a complete kit, from the AI model all the way to the screen, and it adds abilities the old kit doesn't have. Its screen side avoids the slow paths out of the box. Its faster server engine is one setting (<span class="mono">engine: 'single-pass'</span>); the AI SDK's loop is still the default while it earns trust.</p>
+  </div>
+</section>
+
+<!-- 7. Architecture -->
+<section class="slide" id="slide-7" aria-label="Architecture" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">Architecture</span>
+    <h2>How it fits together</h2>
+    <div class="arch" role="img" aria-label="Architecture: your app and the Nitrolus Screen Kit in the browser, connected to the Nitrolus Engine on your server, which talks to AI models and to your tools and data">
+      <div class="zone">
+        <span class="zone-label">What people see</span>
+        <div class="box grow"><h3>Your app</h3><p>The chat window people type into, inside your product.</p></div>
+      </div>
+      <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></div>
+      <div class="zone">
+        <span class="zone-label">In the browser</span>
+        <div class="box nitro grow"><h3>Nitrolus Screen Kit</h3><p>Keeps the screen in step with the server and redraws only what changed. Comes with a ready-made chat panel, or use your own screens. Vue and Svelte apps mount the panel.</p></div>
+      </div>
+      <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18M17 5l4 4-4 4M21 15H3M7 11l-4 4 4 4"/></svg></div>
+      <div class="zone">
+        <span class="zone-label">On your server</span>
+        <div class="box nitro grow">
+          <h3>Nitrolus Engine</h3>
+          <p>Runs the conversation: talks to the AI, runs tools, and streams the answer back.</p>
+          <div class="mods">
+            <div class="mod"><b>Rulebook</b>One description of every skill, shared by server and screen.</div>
+            <div class="mod"><b>Page context</b>Knows which page the user is on, checked on the server.</div>
+            <div class="mod"><b>Conversations</b>Saved on the server, with limits, safe across tabs.</div>
+            <div class="mod"><b>Usage limits</b>Allowances per plan. A reply that gave nothing isn't counted.</div>
+            <div class="mod"><b>Guard</b>Checks what the AI asks for and keeps secrets sealed.</div>
+            <div class="mod"><b>Recorder</b>Keeps every turn so it can be replayed and kept as a check.</div>
+          </div>
+        </div>
+      </div>
+      <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18M17 5l4 4-4 4M21 15H3M7 11l-4 4 4 4"/></svg></div>
+      <div class="zone">
+        <span class="zone-label">Outside services</span>
+        <div class="box grow"><h3>AI models</h3><p>OpenAI, Anthropic, Google, OpenRouter and others. Switch between them freely.</p></div>
+        <div class="box grow"><h3>Your tools and data</h3><p>Bookings, orders, search, records: everything your assistant can do.</p></div>
+      </div>
+    </div>
+    <div class="legend small">
+      <span><b class="nitro-t">Blue boxes</b> are Nitrolus.</span>
+      <span>Between browser and server, only new pieces travel, never the whole chat.</span>
+    </div>
+  </div>
+</section>
+
+<!-- 8. What a team no longer builds -->
+<section class="slide" id="slide-8" aria-label="What a team no longer builds" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">For developers · the wiring</span>
+    <h2>What a team no longer builds</h2>
+    <div class="feats">
+      <div class="feat swap"><h3>Page context</h3><p><b class="today-t">Today:</b> custom code to tell the server which page the user is on, plus checks so it can't be faked.</p><p><b class="nitro-t">Nitrolus:</b> one typed description. The server looks up the details itself.</p></div>
+      <div class="feat swap"><h3>Ask-the-user steps</h3><p><b class="today-t">Today:</b> pause, show a form, resume, and verify the answer matches a question that was really asked.</p><p><b class="nitro-t">Nitrolus:</b> one setting. The checks are automatic.</p></div>
+      <div class="feat swap"><h3>Fresh app data</h3><p><b class="today-t">Today:</b> a growing list of "after this skill, refresh that data".</p><p><b class="nitro-t">Nitrolus:</b> each skill says what it changes, and the right screens refresh.</p></div>
+      <div class="feat swap"><h3>Usage limits</h3><p><b class="today-t">Today:</b> count each message, refund failed replies, stop when the user leaves.</p><p><b class="nitro-t">Nitrolus:</b> set the allowance per plan. Counting, giving back replies that produced nothing, and stopping are built in.</p></div>
+      <div class="feat swap"><h3>Saving conversations</h3><p><b class="today-t">Today:</b> size limits, merging saves from two tabs, keeping half-finished replies.</p><p><b class="nitro-t">Nitrolus:</b> pick a storage adapter (Postgres, Redis, or memory) and set the limits.</p></div>
+      <div class="feat swap"><h3>Secret results</h3><p><b class="today-t">Today:</b> custom endpoints so answers like test keys never reach the browser.</p><p><b class="nitro-t">Nitrolus:</b> mark the field as sealed.</p></div>
+    </div>
+    <p class="small">Product rules like plan allowances and prompts stay yours, as settings. On the real app we are moving over, 28% of its AI code is gone so far (44,599 to 32,056 lines), short of the 60% we aimed for; see the plan.</p>
+  </div>
+</section>
+
+<!-- 9. Dev workflow: adding a skill -->
+<section class="slide" id="slide-9" aria-label="Adding a new skill" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">For developers</span>
+    <h2>Adding a skill: from a dozen files to one description</h2>
+    <p class="sub">Example: teach a shopping assistant to add items to the cart.</p>
+    <div class="vs">
+      <div class="side today">
+        <span class="chip today">Today</span>
+        <ol class="steps">
+          <li>Write the skill on the server.</li>
+          <li>Copy its shape by hand into the app.</li>
+          <li>Build a screen piece for it and wire it into a long list of cases.</li>
+          <li>Remember which data to refresh when it finishes.</li>
+          <li>Hope the copies stay in sync. In real apps, they drift.</li>
+        </ol>
+        <p class="verdict today-t">11 to 12 files in 2 projects, and nothing checks them.</p>
+      </div>
+      <div class="side nitro">
+        <span class="chip nitro">With Nitrolus</span>
+        <ol class="steps">
+          <li>Describe the skill once, like the card below.</li>
+          <li>Nitrolus generates the types, the test data and a starter screen piece that is then yours.</li>
+          <li>A checker in the release pipeline stops a release where server and screen disagree.</li>
+        </ol>
+        <div class="skill" aria-label="Example skill description">
+          <dl>
+            <dt>Skill</dt><dd>Add to cart</dd>
+            <dt>Takes</dt><dd>Which product, how many</dd>
+            <dt>Returns</dt><dd>The updated cart</dd>
+            <dt>Changes</dt><dd>The cart on screen, refreshed right away</dd>
+            <dt>Looks like</dt><dd>One line: Added 2 × Trail Runner shoes</dd>
+            <dt>Asks first</dt><dd>Only for orders over $500</dd>
+          </dl>
+        </div>
+        <p class="verdict nitro-t">One tool definition, plus a card if it shows one. Mismatches are caught before release.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 10. Tool UI: every state -->
+<section class="slide" id="slide-10" aria-label="Designing a skill's screen" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">For developers · building the screen</span>
+    <h2>Every state of a skill, on screen, without the busywork</h2>
+    <p class="sub">A skill on screen moves through up to seven states (six here, plus "waiting for an answer" for questions). Nitrolus knows all of them from the contract, so the developer designs only the parts that make this skill special. The rest come built in, and nothing gets stuck on "loading" forever.</p>
+    <div class="states">
+      <div class="state">
+        <div class="state-head"><span class="state-name">Filling in</span><span class="tag built">Built in</span></div>
+        <div class="mini">
+          <span class="muted">Adding to cart…</span>
+          <div class="mprog" aria-hidden="true"><span></span></div>
+        </div>
+      </div>
+      <div class="state">
+        <div class="state-head"><span class="state-name">Waiting for your OK</span><span class="tag yours">Designed by you</span></div>
+        <div class="mini custom">
+          <span>Add 8 × Trail Runner shoes for <b>$960</b>?</span>
+          <div class="row"><span class="mbtn primary">Add to cart</span><span class="mbtn">Not now</span></div>
+        </div>
+      </div>
+      <div class="state">
+        <div class="state-head"><span class="state-name">Working</span><span class="tag built">Built in</span></div>
+        <div class="mini">
+          <span class="muted">Adding to cart…</span>
+          <div class="mprog" aria-hidden="true"><span></span></div>
+        </div>
+      </div>
+      <div class="state">
+        <div class="state-head"><span class="state-name">Done</span><span class="tag yours">Designed by you</span></div>
+        <div class="mini custom">
+          <div class="row"><b>Added 2 × Trail Runner shoes</b></div>
+          <div class="row"><span class="muted">Size 42 · $240</span><span class="mbtn">View cart</span></div>
+        </div>
+      </div>
+      <div class="state">
+        <div class="state-head"><span class="state-name">Didn't work</span><span class="tag built">Built in</span></div>
+        <div class="mini">
+          <span class="err">Couldn't add: size 42 is out of stock.</span>
+          <div class="row"><span class="mbtn">Try again</span></div>
+        </div>
+      </div>
+      <div class="state">
+        <div class="state-head"><span class="state-name">Declined or stopped</span><span class="tag built">Built in</span></div>
+        <div class="mini">
+          <span class="muted">You said no, so nothing was added.</span>
+        </div>
+      </div>
+    </div>
+    <p class="small">Any built-in state can be redesigned later. A brand-new skill with no screen yet still shows a status line with its name, never a blank space. <span class="mono">&lt;ToolPreview&gt;</span> shows every state at once, with test data.</p>
+  </div>
+</section>
+
+<!-- 11. Tool UI: the contract keeps both sides in step -->
+<section class="slide" id="slide-11" aria-label="One contract for server and screen" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">For developers · contract first</span>
+    <h2>One contract keeps the server and the screen in step</h2>
+    <div class="dx">
+      <div class="pane">
+        <span class="pane-label">1 · The contract, written once on the server</span>
+<pre class="code contract"><span class="k">addToCart</span> = defineTool({
+  name:     <span class="k">"add-to-cart"</span>,
+  input:    z.object({ productId, quantity }),
+  output:   z.object({ cart, addedItem }),
+  <span class="c">// ask first only for big orders</span>
+  approval: (input, ctx) =&gt; ctx.price(input) &gt; 500,
+  <span class="c">// the cart on screen refreshes itself</span>
+  effects:  { invalidates: [<span class="k">"cart"</span>] },
+  execute:  (input, ctx) =&gt; ctx.cart.add(input),
+})</pre>
+      </div>
+      <div class="pane">
+        <span class="pane-label">2 · The screen piece, scaffolded, then made yours</span>
+<pre class="code"><span class="c">// Typed from the contract:</span>
+<span class="c">// "output." suggests "addedItem".</span>
+toolRenderers&lt;ToolTypes&gt;({
+  <span class="k">"add-to-cart"</span>: {
+    done: ({ call }) =&gt;
+      &lt;CartLine item={call.output.addedItem} /&gt;,
+  },
+})</pre>
+      </div>
+    </div>
+    <div class="pane">
+      <span class="pane-label">3 · The checker, before every release</span>
+<pre class="code"><span class="k">$ nitrolus check --after manifest.json --client tools.gen.ts --src src</span>
+<span class="bad">BREAKING add-to-cart input.quantity: was renamed to "count".
+  2 place(s) still use "quantity": src/cards/Cart.tsx:14, :31</span>
+<span class="bad">BREAKING track-order ui: is a card tool with no screen piece yet.
+  Run "nitrolus scaffold track-order" to create one</span>
+2 breaking change(s).</pre>
+    </div>
+    <ul class="gets">
+      <li><span><b>A starter screen piece</b> for every new skill, generated once.</span></li>
+      <li><span><b>Previews of every state,</b> with test data, so designers check them without running the AI.</span></li>
+      <li><span><b>Mismatches blocked</b> before release, with a message that says how to fix them.</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- 12. Tool UI: kinds of skills -->
+<section class="slide" id="slide-12" aria-label="Four kinds of skills" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">For developers · building the screen</span>
+    <h2>Four kinds of skills, one way to build them</h2>
+    <div class="kinds">
+      <div class="kind">
+        <div class="kind-text"><span class="chip nitro">Runs on your server</span><h3>Add to cart</h3><p>The usual kind. Your server does the work and the screen shows the result.</p></div>
+        <div class="mini"><b>Added 2 × Trail Runner shoes</b><span class="muted">Cart refreshed</span></div>
+      </div>
+      <div class="kind">
+        <div class="kind-text"><span class="chip nitro">Runs in the browser</span><h3>Show the size guide</h3><p>Your page runs it (opens a panel, scrolls to an item), and the result goes back to the AI.</p></div>
+        <div class="mini"><b>Opened the size guide</b><span class="muted">Panel shown next to the chat</span></div>
+      </div>
+      <div class="kind">
+        <div class="kind-text"><span class="chip nitro">Asks the person</span><h3>Which size?</h3><p>When only the user knows, the AI asks with a ready-made question card, or one of yours. The answer is checked against the contract before the AI carries on.</p></div>
+        <div class="mini"><span>Which size do you wear?</span><div class="opts"><span class="opt">41</span><span class="opt on">42</span><span class="opt">43</span></div></div>
+      </div>
+      <div class="kind">
+        <div class="kind-text"><span class="chip nitro">Buttons on a card</span><h3>Track parcel</h3><p>A button on a result card asks your server for more. It only works for that card and its owner, and private data stays on the server.</p></div>
+        <div class="mini"><b>Order #4821 shipped</b><div class="row"><span class="mbtn primary">Track parcel</span></div></div>
+      </div>
+    </div>
+    <div class="composer" aria-label="Example: slash commands in the chat box">
+      <span class="small">Every skill can also get a shortcut, listed in the chat box automatically:</span>
+      <div class="pop"><span><b class="mono">/track</b>Track an order</span><span><b class="mono">/return</b>Start a return</span></div>
+      <div class="inputbox">/tr</div>
+    </div>
+  </div>
+</section>
+
+<!-- 13. Tool UI: components as answers -->
+<section class="slide" id="slide-13" aria-label="Answers built from your own components" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">For developers · building the screen</span>
+    <h2>The AI can answer with your own components</h2>
+    <div class="gen">
+      <ul class="bul">
+        <li><span><b>Mark a component as available to the AI.</b> Nitrolus turns its settings into a contract, like any skill.</span></li>
+        <li><span><b>It fills in as the AI writes,</b> so the card appears piece by piece instead of all at the end.</span></li>
+        <li><span><b>Only components on your list,</b> in your design system. Renaming a setting is caught before release.</span></li>
+        <li><span><b>Background steps fold into one line,</b> so the answer stays easy to read.</span></li>
+      </ul>
+      <div class="chat" aria-label="Example: the AI answering with a comparison component">
+        <div class="bubble me">Compare the two running shoes I looked at.</div>
+        <span class="group-line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>Worked through 3 steps</span>
+        <div class="cmp">
+          <div class="cmp-head"><b>Your ProductCompare component</b><span class="small">filling in</span></div>
+          <table>
+            <thead><tr><th></th><th>Trail Runner</th><th>Road Glide</th></tr></thead>
+            <tbody>
+              <tr><td>Price</td><td class="v">$120</td><td class="v">$135</td></tr>
+              <tr><td>Weight</td><td class="v">280 g</td><td class="v">245 g</td></tr>
+              <tr><td>Best for</td><td class="v">Trails</td><td><span class="skel" aria-label="still arriving"></span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <p class="small">Plain text stays the default. Components are for answers where a card is clearly better than a paragraph.</p>
+  </div>
+</section>
+
+<!-- 14. Dev workflow: fixing problems -->
+<section class="slide" id="slide-14" aria-label="Fixing problems" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">For developers</span>
+    <h2>When the assistant gets something wrong, you can replay it</h2>
+    <div class="vs">
+      <div class="side today">
+        <span class="chip today">Today</span>
+        <ol class="steps">
+          <li>A user reports "it said my order was cancelled, but it wasn't".</li>
+          <li>A developer tries to recreate it by chatting. Often it won't happen again.</li>
+          <li>They guess at a fix, release it, and hope.</li>
+        </ol>
+        <p class="verdict today-t">Slow, uncertain, and the bug can quietly come back.</p>
+      </div>
+      <div class="side nitro">
+        <span class="chip nitro">With Nitrolus</span>
+        <ol class="steps">
+          <li>Open the recording of that exact conversation, from the inspector or the command line.</li>
+          <li>Replay it for free, or rewind to the step that went wrong and try a fix from there (in code, for now).</li>
+          <li>Run the fix against last week's real conversations before releasing it.</li>
+          <li>Keep the conversation as a permanent check on every future release.</li>
+        </ol>
+        <p class="verdict nitro-t">Every bug found becomes a test that never goes away.</p>
+      </div>
+    </div>
+    <div class="callout">
+      <b>A real example from our research.</b>
+      <span>A search quietly returned nothing, so the assistant made up an answer instead of using its tool. With the Recorder, that conversation becomes a check every future release has to pass.</span>
+    </div>
+  </div>
+</section>
+
+<!-- 15. Dev tools -->
+<section class="slide" id="slide-15" aria-label="Built-in developer tools" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">For developers · see and test everything</span>
+    <h2>See inside every conversation, and test it for free</h2>
+    <div class="insp" aria-label="Example inspector view of one answer">
+      <div class="insp-head"><b>Inspector: "Compare the two running shoes"</b><span class="small">Example data</span></div>
+      <div class="tl">
+        <div class="tl-row"><span>AI reads and plans</span><div class="tl-track"><span class="tl-bar" style="left:0%;width:28%"></span></div></div>
+        <div class="tl-row"><span>Product search</span><div class="tl-track"><span class="tl-bar tool" style="left:20%;width:17.33%"></span></div></div>
+        <div class="tl-row"><span>AI writes the answer</span><div class="tl-track"><span class="tl-bar" style="left:37.33%;width:54.67%"></span></div></div>
+        <div class="tl-row"><span></span><div class="tl-axis" aria-hidden="true"><span style="left:0%">0</span><span style="left:33.33%">500</span><span style="left:66.67%">1000</span><span style="left:100%">1500 ms</span></div></div>
+      </div>
+      <div class="stats"><span>Total <b>1.38 s</b></span><span>Tokens <b>3,120</b></span><span>Reused from cache <b>82%</b></span><span>Cost <b>$0.004</b></span></div>
+    </div>
+    <div class="feats">
+      <div class="feat"><span class="for">Testing</span><h3>Tests that cost nothing</h3><p>Recorded AI replies stand in for the real model, so tests are instant, free and give the same result every time.</p></div>
+      <div class="feat"><span class="for">Testing</span><h3>Speed budgets</h3><p>The hot paths are timed against a baseline. In the release pipeline, a change that makes one more than 5% slower is stopped.</p></div>
+      <div class="feat"><span class="for">Teamwork</span><h3>Build the screen first</h3><p>Test data generated from the contract lets the screen team build a skill's card before its server code exists.</p></div>
+    </div>
+    <p class="small">Timings, costs and cache use also flow into the monitoring tools teams already use, through the OpenTelemetry standard. When it's switched off, it costs nothing.</p>
+  </div>
+</section>
+
+<!-- 16. Features: fast and dependable -->
+<section class="slide" id="slide-16" aria-label="Core features: fast and dependable" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">Core features · 1 of 3</span>
+    <h2>Fast and dependable</h2>
+    <div class="feats">
+      <div class="feat"><span class="for">For users</span><h3>Never freezes</h3><p>Only the parts that change are copied and redrawn: 5 ms of screen work for the long answer that took 2.8 s.</p></div>
+      <div class="feat"><span class="for">For users</span><h3>Gets a head start</h3><p>Safe lookups, like a product search, begin before the AI has finished asking for them.</p></div>
+      <div class="feat"><span class="for">For your budget</span><h3>Stops when you leave</h3><p>Closing the tab stops the AI and its tools within a fraction of a second.</p></div>
+      <div class="feat"><span class="for">For uptime</span><h3>Backup providers</h3><p>If one AI provider is slow or down, another takes over, even in the middle of an answer.</p></div>
+      <div class="feat"><span class="for">For users</span><h3>Steer mid-answer</h3><p>Type "shorter please" while it's writing, and it adjusts without starting over (with the single-pass engine).</p></div>
+      <div class="feat"><span class="for">For teams</span><h3>Watch together</h3><p>The same chat stays live on every tab and device, across servers, and a support lead can follow a live chat and step in.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 17. Features: safer, cheaper, smarter -->
+<section class="slide" id="slide-17" aria-label="Core features: safer, cheaper, smarter" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">Core features · 2 of 3</span>
+    <h2>Safer, cheaper and easier to improve</h2>
+    <div class="feats">
+      <div class="feat"><span class="for">For your budget</span><h3>Catches mistakes early</h3><p>If the AI starts filling in a tool wrongly, it's stopped at the first wrong value and asked again, so you don't pay for the rest.</p></div>
+      <div class="feat"><span class="for">For your budget</span><h3>Smaller bills</h3><p>Requests are arranged so providers can reuse text they've already read. Re-read text costs a fraction of the normal price.</p></div>
+      <div class="feat"><span class="for">For your budget</span><h3>Big results stay out of the way</h3><p>A 5,000-row report is stored once. The AI gets a summary and looks up only the rows it needs.</p></div>
+      <div class="feat"><span class="for">For safety</span><h3>Sealed secrets</h3><p>Card numbers, internal prices and test answers never reach the AI or the browser. The AI holds a sealed ticket that only your server can open.</p></div>
+      <div class="feat"><span class="for">For safety</span><h3>Risky content flagged</h3><p>Text from uploads or web pages is marked, and actions based on it need a person's OK.</p></div>
+      <div class="feat"><span class="for">For developers</span><h3>Quality checks on every change</h3><p>Kept conversations are re-run with their checks before each release. If one that passed now fails, or the pass rate drops, the release is stopped.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 18. Features: smarter agents -->
+<section class="slide" id="slide-18" aria-label="Core features: smarter agents" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">Core features · 3 of 3</span>
+    <h2>Smarter agents</h2>
+    <div class="feats">
+      <div class="feat"><span class="for">For users</span><h3>A team of specialists</h3><p>The main assistant hands a job to a helper, like a returns specialist, and stays the voice the user talks to. Stopping the main one stops its helpers.</p></div>
+      <div class="feat"><span class="for">For users</span><h3>Remembers what matters</h3><p>Keeps a tidy profile of preferences and goals across chats, and condenses long chats instead of cutting them off.</p></div>
+      <div class="feat"><span class="for">For users</span><h3>Knows what's on screen</h3><p>The page tells the assistant what the user is looking at, like the open product or order, so nobody has to explain.</p></div>
+      <div class="feat"><span class="for">For safety</span><h3>Right skills, right place</h3><p>"Cancel order" appears only on an order page. The server still checks permission every time.</p></div>
+      <div class="feat"><span class="for">For your budget</span><h3>Hundreds of skills</h3><p>The AI looks up the skills it needs instead of reading all of them on every request, which keeps requests small.</p></div>
+      <div class="feat"><span class="for">For users</span><h3>Picks up where you left off</h3><p>Reload mid-answer and the reply can carry on, when the app turns that on. A question waiting for the user's answer is still there tomorrow.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 19. Against today's kit -->
+<section class="slide" id="slide-19" aria-label="Against today's kit" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">Comparison</span>
+    <h2>Against today's kit, side by side</h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>What we compared</th><th>Today's kit</th><th>Nitrolus (measured)</th></tr></thead>
+        <tbody>
+          <tr><td>Screen work for one long answer after a 300 KB tool result</td><td class="t">2.8 s</td><td class="n">0.005 s</td></tr>
+          <tr><td>Screen work while the AI fills in a 400-field form</td><td class="t">0.44 s</td><td class="n">0.05 s</td></tr>
+          <tr><td>Server work while the AI fills in a 1,600-field form</td><td class="t">0.62 s</td><td class="n">0.017 s</td></tr>
+          <tr><td>Stopping the model after the user leaves</td><td class="t">only if the team wires it</td><td class="n">0.00004 s</td></tr>
+          <tr><td>Delay added before text appears</td><td class="t">some, if the app turns on its line-by-line smoothing</td><td class="n">none</td></tr>
+          <tr><td>Server work per word (millionths of a second)</td><td class="t">16</td><td class="n">3.7</td></tr>
+          <tr><td>Data sent with the 20th message</td><td class="t">20 KB: the whole conversation</td><td class="n">0.1 KB: only the new message</td></tr>
+          <tr><td>Files changed to add a skill</td><td class="t">11 to 12, across 2 projects (in a real app we studied)</td><td class="n">1, plus a card file if it shows one (not yet measured on a real app)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small">One run of <span class="mono">pnpm bench</span> in the Nitrolus repo (November 2026, Windows desktop, Node 26, stand-in model), which anyone can re-run. Server figures for Nitrolus are its single-pass engine, which isn't the default yet. The screen figures for today's kit use a copy of the way its React state copies each message.</p>
+  </div>
+</section>
+
+<!-- 20. Against other kits -->
+<section class="slide" id="slide-20" aria-label="Against other kits" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">Comparison</span>
+    <h2>Chat kits cover the window. Agent kits cover the server. Nitrolus wires the two together.</h2>
+    <div class="others">
+      <div class="kits">
+        <div class="kit"><b>Vercel AI SDK</b><span>The easiest way to start, with the widest choice of AI providers. Slows down as conversations and skills grow.</span></div>
+        <div class="kit"><b>Mastra</b><span>Agents that hand work to helper agents, and long-term memory.</span></div>
+        <div class="kit"><b>OpenAI Agents SDK</b><span>Safety checks around tools, and handing a chat over to a specialist agent.</span></div>
+        <div class="kit"><b>LangGraph</b><span>Step-by-step workflows that can pause for a person and rewind.</span></div>
+        <div class="kit"><b>CopilotKit, assistant-ui</b><span>Ready-made chat screens and components.</span></div>
+      </div>
+      <div class="adds">
+        <span class="chip nitro">What makes Nitrolus different</span>
+        <ol>
+          <li><b>The wiring is built in:</b> page context, ask-the-user steps, saved conversations, usage limits and data refresh.</li>
+          <li><b>One rulebook</b> shared by server and screen, so the two can't drift apart.</li>
+          <li><b>A recorder built in,</b> so replay, rewind and quality checks need no extra service.</li>
+          <li><b>Safety built into the data,</b> with sealed secrets and flagged content.</li>
+          <li><b>Fast, and measured</b> with a benchmark anyone can re-run.</li>
+        </ol>
+        <p class="small">We studied all of these kits and borrowed their best ideas. Nitrolus ships its own chat panel (its card props follow assistant-ui's names where they overlap), and it builds on the AI SDK, so a team can switch one piece at a time. A tutor app rebuilt with Mastra, CopilotKit, the AI SDK and TanStack AI took 5.5 to 6 times the code.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 21. Ecosystem -->
+<section class="slide" id="slide-21" aria-label="Works with what teams already use" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">Fitting in</span>
+    <h2>Works with what teams already use</h2>
+    <div class="eco">
+      <div class="eco-row"><h3>Switch one piece at a time</h3><p>Apps on Vercel's AI SDK keep their current chat screens while the server moves over. <span class="mono">nitrolus migrate</span> rewrites their tool definitions and lists what it left for a person.</p></div>
+      <div class="eco-row"><h3>AI providers</h3><div class="pills"><span class="pill">OpenAI</span><span class="pill">Anthropic</span><span class="pill">Google</span><span class="pill">OpenRouter</span><span class="pill">Groq</span><span class="pill">DeepSeek</span><span class="pill">Ollama</span><span class="pill">any Vercel AI SDK provider</span></div></div>
+      <div class="eco-row"><h3>Servers</h3><div class="pills"><span class="pill">Node</span><span class="pill">Next.js</span><span class="pill">NestJS</span><span class="pill">Hono</span><span class="pill">Express</span><span class="pill">any Fetch or Node server</span></div></div>
+      <div class="eco-row"><h3>Saving conversations</h3><div class="pills"><span class="pill">Postgres</span><span class="pill">Prisma</span><span class="pill">Knex</span><span class="pill">Drizzle</span><span class="pill">Redis</span><span class="pill">in memory</span></div></div>
+      <div class="eco-row"><h3>Screens</h3><div class="pills"><span class="pill">Nitrolus chat panel (React)</span><span class="pill">your own React screens</span><span class="pill">Vue and Svelte (the panel mounts inside)</span><span class="pill">AG-UI clients such as CopilotKit</span><span class="pill later">native Vue and Svelte cards · later</span><span class="pill later">Solid · later</span><span class="pill later">React Native · later</span></div></div>
+            <div class="eco-row"><h3>Beyond Node</h3><div class="pills"><span class="pill">Cloudflare Workers and Deno, with Node compatibility on</span><span class="pill later">Python · later</span></div></div>
+      <div class="eco-row"><h3>Open by design</h3><p>MIT licensed, with speed tests anyone can re-run. A published spec and a test suite for other providers to prove they work come later.</p></div>
+    </div>
+    <p class="small"><span class="pill later" style="display:inline-block">later</span> marks support planned after the first release.</p>
+  </div>
+</section>
+
+<!-- 22. Plan -->
+<section class="slide" id="slide-22" aria-label="The plan" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">The plan</span>
+    <h2>Most of the kit is built. Proving it on a real assistant is under way.</h2>
+    <ol class="phases">
+      <li class="phase first"><span class="pn">0</span><h3>Prove it</h3><p>Move a real assistant onto Nitrolus. So far 28% of its AI code is gone with nothing changed for users; the 60% bar needs product decisions and moving its chat loop itself.</p><span class="effort">Status: in progress</span></li>
+      <li class="phase"><span class="pn">1</span><h3>Core kit</h3><p>Page context, skills described once, ask-the-user steps, saved conversations, usage limits and a ready-made chat panel.</p><span class="effort">Status: built</span></li>
+      <li class="phase"><span class="pn">2</span><h3>Safety and testing</h3><p>Sealed secrets, uploads, flagged content, the Recorder, previews of every state, and quality checks that stop a release.</p><span class="effort">Status: built</span></li>
+      <li class="phase"><span class="pn">3</span><h3>Open-source launch</h3><p>Docs built around one example: a tutor inside a learning app. The example and its comparison with four other kits exist; the launch hasn't happened.</p><span class="effort">Status: next</span></li>
+      <li class="phase"><span class="pn">4</span><h3>Depth</h3><p>Built: backup providers, watching together across servers, components the AI can use, helper agents. Still to come: native Vue and Svelte cards, Python, more screens.</p><span class="effort">Status: ongoing</span></li>
+    </ol>
+  </div>
+</section>
+
+<!-- 23. Close -->
+<section class="slide" id="slide-23" aria-label="Summary" tabindex="-1" hidden>
+  <div class="inner">
+    <span class="eyebrow">In short</span>
+    <h2>Nitrolus in three lines</h2>
+    <ul class="three">
+      <li><div>Build an assistant into your product in days. <span>Page context, skills, ask-the-user steps, limits and storage come already wired.</span></div></li>
+      <li><div>Describe each skill once. <span>Server and screen stay in step, and mismatches can't ship.</span></div></li>
+      <li><div>Fast and safe, and measured. <span>No frozen screens, no work for people who left, and secrets kept sealed.</span></div></li>
+    </ul>
+    <div class="callout">
+      <b>Next step: finish Phase 0.</b>
+      <span>Move the real assistant's chat loop onto Nitrolus, and publish how much code disappears.</span>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<nav class="bar" aria-label="Slide controls">
+  <span class="brand">Nitrolus</span>
+  <div class="progress" aria-hidden="true"><span id="progress"></span></div>
+  <span class="hint">Use ← → to move</span>
+  <span class="count" id="count" aria-live="polite">1 / 23</span>
+  <button class="navbtn" id="prev" type="button" aria-label="Previous slide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="navbtn" id="next" type="button" aria-label="Next slide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+</nav>
+
+</div>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var count = document.getElementById('count');
+  var progress = document.getElementById('progress');
+  var prev = document.getElementById('prev');
+  var next = document.getElementById('next');
+  var current = -1;
+
+  function indexFromHash() {
+    var m = /^#slide-(\d+)$/.exec(location.hash);
+    var n = m ? parseInt(m[1], 10) - 1 : 0;
+    return isNaN(n) ? 0 : n;
+  }
+
+  function show(n) {
+    n = Math.max(0, Math.min(slides.length - 1, n));
+    if (n === current) return;
+    slides.forEach(function (s, k) { s.hidden = k !== n; });
+    current = n;
+    slides[n].scrollTop = 0;
+    count.textContent = (n + 1) + ' / ' + slides.length;
+    progress.style.width = ((n + 1) / slides.length * 100) + '%';
+    prev.disabled = n === 0;
+    next.disabled = n === slides.length - 1;
+    var hash = '#slide-' + (n + 1);
+    if (location.hash !== hash) {
+      try { history.replaceState(null, '', hash); } catch (e) { location.hash = hash; }
+    }
+  }
+
+  prev.addEventListener('click', function () { show(current - 1); });
+  next.addEventListener('click', function () { show(current + 1); });
+  window.addEventListener('hashchange', function () { show(indexFromHash()); });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    var onButton = e.target && e.target.tagName === 'BUTTON';
+    if (onButton && (e.key === ' ' || e.key === 'Enter')) return;
+    if (['ArrowRight', 'PageDown', ' '].indexOf(e.key) !== -1) { e.preventDefault(); show(current + 1); }
+    else if (['ArrowLeft', 'PageUp'].indexOf(e.key) !== -1) { e.preventDefault(); show(current - 1); }
+    else if (e.key === 'Home') { e.preventDefault(); show(0); }
+    else if (e.key === 'End') { e.preventDefault(); show(slides.length - 1); }
+  });
+
+  var sx = 0, sy = 0;
+  var area = document.getElementById('slides');
+  area.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  area.addEventListener('touchend', function (e) {
+    var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) show(current + (dx < 0 ? 1 : -1));
+  }, { passive: true });
+
+  show(indexFromHash());
+})();
+</script>
+</body>
+</html>
