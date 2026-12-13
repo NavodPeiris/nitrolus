@@ -18,7 +18,7 @@ import {
 } from './limits.js';
 import { parseColumnSpec } from './datasets.js';
 import { activeKit, type ActiveKit, type KitPackConfig } from './packs.js';
-import { compareOf, FORMATS, rowsOnlyIn, type Compare, type Format } from './formats.js';
+import { compareOf, FORMATS, identities, rowsOnlyIn, type Compare, type Format } from './formats.js';
 import { columnFormula, parseExpr, type Dialect, type Expr } from './expr.js';
 import {
   checkWhere,
@@ -156,7 +156,7 @@ export type CompiledScript = {
   three: boolean;
   /** The optional "try it" control shown after playback. */
   vary?: Vary;
-  /** walkthrough: the stepped presentation; snapshot: one final result; compare: results side by side. */
+  /** walkthrough: the stepped presentation; snapshot: one final result; compare: results side by side; explorer: one result under a "try it" control. */
   format: Format;
   compare?: Compare;
   /** The notes view: two to four key ideas and one common mistake. */
@@ -178,7 +178,22 @@ export type Vary = {
   label: string;
   /** Index of the option the script itself uses. */
   selected: number;
-  options: { value: Cell; label: string; tables: Map<string, Table> }[];
+  options: VaryOption[];
+};
+export type VaryOption = {
+  value: Cell;
+  label: string;
+  tables: Map<string, Table>;
+  /** An explorer's facts and narration, computed for this option: text that counts rows must not keep the script's own numbers. */
+  facts?: { label: string; text: string }[];
+  caption?: string;
+  takeaway?: string;
+  why?: string;
+  ideas?: string[];
+  pitfall?: string;
+  /** An explorer's rows against the script's own option: keys of the target's rows this option adds, and how many it removes (by source rows). */
+  added?: string[];
+  removed?: number;
 };
 export const VARY_FIELDS = ['kind', 'where.value', 'n', 'by.0.dir'] as const;
 type VaryField = (typeof VARY_FIELDS)[number];
@@ -605,9 +620,10 @@ function compile(input: unknown): CompiledScript {
   if (format !== 'compare' && root.scenes === undefined) throw new KitError('scenes', 'missing required field');
   if (format === 'compare' && root.compare === undefined) throw new KitError('compare', 'a compare format needs a compare block: { "inputs", "sides" }');
   if (format !== 'compare' && root.compare !== undefined) throw new KitError('compare', 'only a compare format has a compare block');
-  // A snapshot or compare shows final results; a film and a walkthrough play.
-  const flat = format === 'compare' || format === 'snapshot';
-  if (flat && root.vary !== undefined) throw new KitError('vary', `a ${format} has no "try it" control; it shows final results`);
+  // A snapshot, compare or explorer shows final results; a film and a walkthrough play.
+  const flat = format === 'compare' || format === 'snapshot' || format === 'explorer';
+  if ((format === 'compare' || format === 'snapshot') && root.vary !== undefined) throw new KitError('vary', `a ${format} has no "try it" control; it shows final results (an explorer has one)`);
+  if (format === 'explorer' && root.vary === undefined) throw new KitError('vary', 'an explorer needs a "vary" control: { "target", "field", "options" }');
   const objects = new Map<string, KitObject>();
   const rawObjects = list(root.objects, 'objects', 1, LIMITS.objects);
   const aliases = new Set<string>();
@@ -1009,7 +1025,7 @@ function compile(input: unknown): CompiledScript {
   };
   // Every computed table is built up front in a compare, so a side's why sees them all.
   compare?.sides.forEach((side, s) => side.why !== undefined && (side.why = narrated(side.why, `compare.sides.${s}.why`, LIMITS.sideWhy)));
-  const sceneRange = format === 'walkthrough' ? LIMITS.scenes : format === 'film' ? LIMITS.film.scenes : format === 'snapshot' ? { min: 1, max: 1 } : { min: 0, max: 3 };
+  const sceneRange = format === 'walkthrough' ? LIMITS.scenes : format === 'film' ? LIMITS.film.scenes : format === 'snapshot' || format === 'explorer' ? { min: 1, max: 1 } : { min: 0, max: 3 };
   const rawScenes = root.scenes === undefined ? [] : list(root.scenes, 'scenes', sceneRange.min, sceneRange.max);
   const pointing = ['highlight', 'note', 'lines', 'focus', 'clear'];
   const scenes = rawScenes.map((raw, s): Scene => {
@@ -1282,7 +1298,7 @@ function compile(input: unknown): CompiledScript {
   // The notes: key ideas and a pitfall, read after the last scene like the takeaway.
   const ideas = root.ideas === undefined ? undefined : list(root.ideas, 'ideas', LIMITS.ideas.min, LIMITS.ideas.max).map((idea, i) => narrated(idea, `ideas.${i}`, LIMITS.ideas.text));
   const pitfall = root.pitfall === undefined ? undefined : narrated(root.pitfall, 'pitfall', LIMITS.pitfall);
-  if (root.facts !== undefined && format !== 'snapshot') throw new KitError('facts', 'only a snapshot has facts');
+  if (root.facts !== undefined && format !== 'snapshot' && format !== 'explorer') throw new KitError('facts', 'only a snapshot or an explorer has facts');
   const facts = root.facts === undefined ? undefined : list(root.facts, 'facts', 1, LIMITS.facts.max).map((raw, i) => {
     const f = record(raw, `facts.${i}`, ['label', 'text']);
     const value = text(f.text, `facts.${i}.text`, 120);
@@ -1303,7 +1319,7 @@ function compile(input: unknown): CompiledScript {
     totalMs,
     calls,
     three,
-    ...(root.vary !== undefined && { vary: varyOf(root, objects) }),
+    ...(root.vary !== undefined && { vary: varyOf(root, objects, format === 'explorer' ? scenes[0] : undefined) }),
     format,
     ...(compare && { compare }),
     ...(ideas && { ideas }),
@@ -1373,8 +1389,12 @@ function filmScene(at: string, title: string, caption: string, shown: KitObject[
 const VARY_LABELS: Record<VaryField, string> = { kind: 'Join type', 'where.value': 'Filter value', n: 'Rows kept', 'by.0.dir': 'Sort order' };
 const VARY_OPS: Record<VaryField, Derive['op']> = { kind: 'join', 'where.value': 'filter', n: 'limit', 'by.0.dir': 'sort' };
 
-/** Compiles every option of the "try it" control; any option that fails rejects the page. */
-function varyOf(root: Json, objects: Map<string, KitObject>): Vary {
+/**
+ * Compiles every option of the "try it" control; any option that fails rejects
+ * the page. An explorer's options also get their own facts and caption, and
+ * the rows each adds or removes against the script's own option.
+ */
+function varyOf(root: Json, objects: Map<string, KitObject>, explorer?: Scene): Vary {
   const v = record(root.vary, 'vary', ['target', 'field', 'options'], ['label']);
   const target = pattern(v.target, 'vary.target', ID, 'a table id');
   const object = objects.get(target);
@@ -1397,6 +1417,11 @@ function varyOf(root: Json, objects: Map<string, KitObject>): Vary {
   const current = JSON.stringify(read(rawObject.derive as Json));
   const selected = options.findIndex((o) => JSON.stringify(o) === current);
   if (selected < 0) throw new KitError('vary.options', `include the value the script uses (${current})`);
+  // An explorer shows the varied table, or a chart of it, in its scene.
+  if (explorer && !explorer.show.some((id) => id === target || (objects.get(id)?.type === 'chart' && (objects.get(id) as { source: string }).source === target)))
+    throw new KitError('scenes.0.show', `an explorer's scene shows "${target}" (the vary target) or a chart of it`);
+  // Row identities (their source rows), to count what each option adds and removes.
+  const own = [...identities(objects, target).values()];
   return {
     target,
     field,
@@ -1407,15 +1432,24 @@ function varyOf(root: Json, objects: Map<string, KitObject>): Vary {
       // its own (scenes reduced to showing the target, since captions and
       // highlights describe the original).
       // Compiled as a walkthrough: only its tables are used.
-      const variant = JSON.parse(JSON.stringify({ ...root, vary: undefined, format: undefined, ideas: undefined, pitfall: undefined })) as Json;
+      // An explorer's variant is a snapshot keeping its facts and narration
+      // (caption, why, takeaway, ideas, pitfall), so their placeholders are
+      // computed for this option.
+      const variant = JSON.parse(
+        JSON.stringify(explorer ? { ...root, vary: undefined, format: 'snapshot' } : { ...root, vary: undefined, format: undefined, ideas: undefined, pitfall: undefined }),
+      ) as Json;
       const derive = ((variant.objects as Json[]).find((o) => o?.id === target) as Json).derive as Json;
       if (field === 'kind') derive.kind = value;
       else if (field === 'n') derive.n = value;
       else if (field === 'by.0.dir') (derive.by as Json[])[0].dir = value;
       else single(derive.where as Json).value = value;
       // Text describes the original, so the variant gets neutral text: its placeholders were checked once already.
-      variant.scenes = [0, 1].map(() => ({ caption: 'Variant', show: [target], actions: [] }));
-      variant.takeaway = 'Variant';
+      const rawScene = (root.scenes as Json[])[0] as Json | undefined;
+      if (explorer) variant.scenes = [{ caption: rawScene?.caption, ...(rawScene?.why !== undefined && { why: rawScene.why }), show: [target], actions: [] }];
+      else {
+        variant.scenes = [0, 1].map(() => ({ caption: 'Variant', show: [target], actions: [] }));
+        variant.takeaway = 'Variant';
+      }
       let compiledVariant: CompiledScript;
       try {
         compiledVariant = compile(variant);
@@ -1425,7 +1459,30 @@ function varyOf(root: Json, objects: Map<string, KitObject>): Vary {
       }
       const tables = new Map<string, Table>();
       for (const [id, o] of compiledVariant.objects) if (o.type === 'table' && o.derive) tables.set(id, o.data);
-      return { value, label: typeof value === 'string' ? (field === 'kind' || field === 'by.0.dir' ? value.toUpperCase() : value) : value === null ? 'NULL' : String(value), tables };
+      const label = typeof value === 'string' ? (field === 'kind' || field === 'by.0.dir' ? value.toUpperCase() : value) : value === null ? 'NULL' : String(value);
+      if (!explorer) return { value, label, tables };
+      // Rows matched by identity, counting duplicates: what this option adds and drops.
+      const left = [...own];
+      const added: string[] = [];
+      for (const [key, id] of identities(compiledVariant.objects, target)) {
+        const at = left.indexOf(id);
+        if (at >= 0) left.splice(at, 1);
+        else added.push(key);
+      }
+      return {
+        value,
+        label,
+        tables,
+        ...(compiledVariant.facts && { facts: compiledVariant.facts }),
+        caption: compiledVariant.scenes[0].caption,
+        takeaway: compiledVariant.takeaway,
+        // Declared text stays, even empty (a blank cell): the view hides it rather than keep another option's.
+        ...(rawScene?.why !== undefined && { why: compiledVariant.scenes[0].why ?? '' }),
+        ...(compiledVariant.ideas && { ideas: compiledVariant.ideas }),
+        ...(root.pitfall !== undefined && { pitfall: compiledVariant.pitfall ?? '' }),
+        added: i === selected ? [] : added,
+        removed: i === selected ? 0 : left.length,
+      };
     }),
   };
 }

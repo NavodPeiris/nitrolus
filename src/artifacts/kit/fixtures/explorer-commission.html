@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who earns commission</title>
+</head>
+<body>
+<main id="stage">Change the commission threshold and see who qualifies</main>
+<script type="application/json" id="nl-scenes">
+{
+  "version": 1,
+  "format": "explorer",
+  "title": "Who earns commission",
+  "takeaway": "Raising the threshold shrinks the list fast: only the strongest sellers stay above it.",
+  "objects": [
+    { "id": "reps", "type": "table", "title": "Sales reps (illustrative)", "alias": "r", "columns": ["rep:text", "region:text", "sales:int"],
+      "rows": [["Ana", "North", 52000], ["Ben", "South", 38000], ["Cai", "East", 45000], ["Dee", "West", 61000], ["Eli", "North", 29000], ["Fay", "South", 47000], ["Gus", "East", 33000], ["Hal", "West", 41000]] },
+    { "id": "qualified", "type": "table", "title": "Reps who qualify",
+      "derive": { "op": "filter", "source": "reps", "where": { "col": "sales", "op": ">=", "value": 40000 } } },
+    { "id": "bars", "type": "chart", "title": "Sales of qualifying reps", "source": "qualified", "x": "rep", "y": "sales", "kind": "bar" },
+    { "id": "sql", "type": "code", "language": "sql", "code": "SELECT rep, region, sales\nFROM reps\nWHERE sales >= 40000;" }
+  ],
+  "scenes": [
+    { "caption": "{rows:qualified} of {rows:reps} reps reach the threshold; {max:qualified:rep:sales} sold the most.",
+      "show": ["bars", "sql"],
+      "actions": [ { "do": "highlight", "target": "bars", "max": "sales", "tone": "accent", "say": "{max:qualified:rep:sales} is the top seller." },
+        { "do": "lines", "target": "sql", "lines": [3], "tone": "accent", "say": "The WHERE line sets the threshold." } ],
+      "why": "A threshold is a filter: every rep at or above it stays, everyone else drops out." }
+  ],
+  "facts": [ { "label": "Reps who qualify", "text": "{rows:qualified}" }, { "label": "Top seller", "text": "{max:qualified:rep:sales}" } ],
+  "vary": { "target": "qualified", "field": "where.value", "label": "Threshold", "options": [30000, 40000, 50000] },
+  "ideas": ["A threshold is a WHERE condition on one column.", "Each step up drops the reps between the old and new values."],
+  "pitfall": "Using > instead of >= leaves out a rep who sold exactly the threshold."
+}
+</script>
+<script>Kit.present(document.getElementById('stage'));</script>
+</body>
+</html>

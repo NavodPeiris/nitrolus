@@ -49,6 +49,7 @@ describe('the core alone', () => {
     ['a distribution', script([{ id: 'd', type: 'dist', title: 'D', population: { kind: 'normal', mean: 0, sd: 1 } }], two({ caption: 'x', show: ['d'], actions: [] })), /a "dist" object needs the data pack/],
     ['a computed placeholder', script([chart], two({ caption: 'Rows: {rows:growth}', show: ['growth'], actions: [] })), /\{rows:growth\} needs the data pack/],
     ['the compare format', { ...script([chart], []), format: 'compare', compare: { inputs: [], sides: [] } }, /the compare format needs the data pack/],
+    ['the explorer format', { ...script([chart], two({ caption: 'x', show: ['growth'], actions: [] })), format: 'explorer' }, /the explorer format needs the data pack/],
     ['a build', script([chart], two({ caption: 'x', show: ['growth'], actions: [{ do: 'build', target: 'growth' }] })), /"build" needs the data pack/],
     ['a chart of a table', script([{ id: 'c', type: 'chart', source: 't', x: 'a', y: 'b' }], two({ caption: 'x', show: ['c'], actions: [] })), /a chart of a table needs the data pack/],
     ['a spreadsheet language', script([{ id: 'f', type: 'code', language: 'excel', code: '=A1' }], two({ caption: 'x', show: ['f'], actions: [] })), /language/],

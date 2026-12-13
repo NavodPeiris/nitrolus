@@ -5,7 +5,7 @@ import { DATASETS } from './core/datasets.js';
 import { DEFAULT_KIT_NAMES, type KitNames } from './core/names.js';
 import { activeKit, ALL_PACKS, dataPack } from './core/packs.js';
 import { compileScript as compileScriptWith, type TableObject } from './core/scene.js';
-import { drawsCustom, isExplainer, kitDesignSkill, kitDrawingInstructions, kitInstructions, needsDrawing } from './prompt.js';
+import { drawsCustom, isExplainer, kitDesignSkill, kitDrawingInstructions, kitExplorerInstructions, kitInstructions, needsDrawing, needsExplorer } from './prompt.js';
 
 const compileScript = (input: unknown) => compileScriptWith(input, ALL_PACKS);
 /** The names the text is written with (the defaults), so these tests read it as written. */
@@ -245,6 +245,33 @@ describe('pandas grouping (compiled)', () => {
 
   it('the live sample, with its pandas code, shows only the groups pandas produces', () => {
     expect(sample(false, true)).toEqual([['Electronics', 3100], ['Furniture', 750]]);
+  });
+});
+
+describe('explorer rules', () => {
+  it.each([
+    ['What if the commission threshold were higher?', true],
+    ['Let me adjust the LIMIT and see the rows', true],
+    ['Explore how the cut-off changes who qualifies', true],
+    ['Build an Explorer for two join types.', true],
+    ['Explain INNER JOIN vs LEFT JOIN', false],
+    ['Show me monthly sales', false],
+    ['How does GROUP BY work?', false],
+  ])('"%s" → %s', (request, expected) => {
+    expect(needsExplorer(request)).toBe(expected);
+    expect(needsExplorer(request, undefined, { packs: [dataPack()] })).toBe(expected);
+  });
+
+  it('are sent for a revision of an explorer, and never without the data pack', () => {
+    expect(needsExplorer('make it blue', '<script type="application/json" id="nl-scenes">{"format": "explorer"}</script>')).toBe(true);
+    expect(needsExplorer('What if the threshold were higher?', undefined, { packs: [] })).toBe(false);
+  });
+
+  it('carry a demo explorer the compiler accepts', () => {
+    expect(kitExplorerInstructions(NAMES)).toMatch(/"format": "explorer"/);
+    const page = readFileSync(new URL('./fixtures/explorer-commission.html', import.meta.url), 'utf8');
+    const result = compileScript(JSON.parse(/id="nl-scenes">([\s\S]*?)<\/script>/.exec(page)![1]));
+    expect('compiled' in result && result.compiled.format).toBe('explorer');
   });
 });
 

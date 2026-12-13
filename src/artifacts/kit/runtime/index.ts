@@ -7,7 +7,7 @@
 import type { KitNames } from '../core/names.js';
 import { activeKit, type KitPackConfig } from '../core/packs.js';
 import { compileStoredScript } from '../core/scene.js';
-import { CompareView, SnapshotView } from './formats.js';
+import { CompareView, ExplorerView, SnapshotView } from './formats.js';
 import { names, setNames } from './names.js';
 import { Player, type CustomFn, type Registration, type ThreeExtension } from './player.js';
 import { EASE } from './playback.js';
@@ -75,6 +75,7 @@ const kit = {
     // The format suits the request: one result, results side by side, or the stepped walkthrough.
     if (result.compiled.format === 'snapshot') new SnapshotView(host, result.compiled);
     else if (result.compiled.format === 'compare') new CompareView(host, result.compiled);
+    else if (result.compiled.format === 'explorer') new ExplorerView(host, result.compiled);
     else new Player(host, result.compiled, registry, { color, three: () => kit.three });
   },
 };
