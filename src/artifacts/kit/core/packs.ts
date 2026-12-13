@@ -5,7 +5,7 @@
  * languages to the compiler, the matching views in the browser, a prompt
  * section and its diagnostics. The data pack adds tables computed with a
  * PostgreSQL subset, built-in datasets, distributions with seeded sampling
- * and the compare format.
+ * and the compare and explorer formats.
  *
  * A page's pack config is plain JSON: the server compiles with it and the
  * injected runtime is installed with the same config, so the browser accepts
@@ -16,7 +16,7 @@ import { CORE_LANGUAGES, DATA_LANGUAGES, type LanguageDef } from './languages.js
 
 /** Which packs a page may use, with their options (serializable). */
 export type KitPackConfig = {
-  /** Tables, SQL, built-in datasets, statistics and the compare format. */
+  /** Tables, SQL, built-in datasets, statistics and the compare and explorer formats. */
   data?: { datasets?: Record<string, Dataset> };
 };
 
@@ -46,7 +46,7 @@ const PACKS: Record<keyof KitPackConfig, KitPackDef> = {
     label: 'tables, SQL and statistics',
     objectTypes: ['table', 'dist'],
     actions: ['build', 'sample', 'fit'],
-    formats: ['compare'],
+    formats: ['compare', 'explorer'],
     features: ['placeholders', 'vary', 'answer', 'facts', 'chart-source'],
     languages: DATA_LANGUAGES,
   },

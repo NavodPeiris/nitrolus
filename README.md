@@ -586,7 +586,7 @@ artifactRuntime({ kit: { packs: [dataPack({ datasets: mine })], global: 'Kit', t
   - The runtime goes in only for pages that use it, after the theme layer. Three.js goes in only for 3D scenes, and a 3D page leaves out libraries whose declared `global` it doesn't read, to stay under 1 MiB.
   - The runtime version records it (`…/kit@1/three@0.186.1/<prefix>-html-v1`).
   - Pages without the kit are prepared byte for byte as before.
-- **Prompt:** generation adds `kitInstructions(names, { packs })` for new pages and explainer revisions. Drawing rules are added only when the request or a draft draws (`needsDrawing`, `drawsCustom`). A test keeps the prompt in step with the compiler.
+- **Prompt:** generation adds `kitInstructions(names, { packs })` for new pages and explainer revisions. Drawing rules are added only when the request or a draft draws (`needsDrawing`, `drawsCustom`). Explorer rules (a what-if: one result under a "try it" control, data pack only) are added only for a what-if request or a revision of an explorer (`needsExplorer`). A test keeps the prompt in step with the compiler.
 - **Viewer timeline:** the page reports playback (`<namespace>:playback`, numbers only). `ArtifactViewer` shows the steps as a segmented timeline in its header, and the page then hides its own progress. Older viewers keep the in-page progress.
 - **Names:** `KitNames` (`global`, `prefix`, `namespace`, `themeGlobal`) follow the runtime, with the Nitrolus defaults `Kit`, `nl` (`--nl-*`, `#nl-scenes`), so an app that sets its own keeps them in its pages.
 - **Building:** after changing `src/artifacts/kit/{core,runtime,three}`, run `pnpm build:kit` and commit the generated JSON. A test fails while it is stale.

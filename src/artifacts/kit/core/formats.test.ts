@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { compileScript as compileScriptWith, type CompiledScript, type TableObject } from './scene.js';
 import { ALL_PACKS } from './packs.js';
 /** Every pack on: these tests cover the whole compiler. */
@@ -684,7 +685,7 @@ describe('narration and notes', () => {
     expect(errors(walk([{ ...opening, why: 'x'.repeat(161) }, opening]))[0]).toMatch(/why: longer than 160/);
   });
 
-  it('snapshot facts are computed values with a label, and only a snapshot has them', () => {
+  it('snapshot facts are computed values with a label, and only a snapshot or an explorer has them', () => {
     const sales = { id: 's', type: 'table', dataset: 'sales', alias: 's' };
     const monthly = { id: 'm', type: 'table', derive: { op: 'group', source: 's', by: ['month'], aggs: [{ fn: 'sum', col: 'revenue', as: 'revenue' }] } };
     const snap = (facts: unknown) => ({ version: 1, format: 'snapshot', title: 'T', takeaway: 'T', objects: [sales, monthly], scenes: [{ caption: 'x', show: ['m'], actions: [] }], facts });
@@ -692,7 +693,7 @@ describe('narration and notes', () => {
     expect(c.facts).toEqual([{ label: 'Best month', text: '2024-04' }, { label: 'Months', text: String((c.objects.get('m') as TableObject).data.rows.length) }]);
     expect(errors(snap([{ label: 'Best', text: 'April' }]))[0]).toMatch(/facts.0.text: "April" is typed/);
     expect(errors(snap(Array.from({ length: 5 }, () => ({ label: 'n', text: '{rows:m}' }))))[0]).toMatch(/facts: expected 1 to 4/);
-    expect(errors(walk([opening, opening], { facts: [] }))[0]).toMatch(/only a snapshot has facts/);
+    expect(errors(walk([opening, opening], { facts: [] }))[0]).toMatch(/only a snapshot or an explorer has facts/);
   });
 
   it('a compare side may say why its rows differ', () => {
@@ -806,5 +807,67 @@ describe('review round 11', () => {
       expect(c.vary!.options.map((o) => o.tables.get('f')!.rows.length)).toEqual(plain.vary!.options.map((o) => o.tables.get('f')!.rows.length));
     }
     expect(plain.vary!.options.map((o) => o.tables.get('f')!.rows.length)).toEqual([2, 1, 1]);
+  });
+});
+
+describe('explorer', () => {
+  const page = readFileSync(new URL('../fixtures/explorer-commission.html', import.meta.url), 'utf8');
+  const text = (s: unknown) => errors(s).join('\n');
+  const script = () => JSON.parse(/id="nl-scenes">([\s\S]*?)<\/script>/.exec(page)![1]) as Record<string, any>;
+
+  it('computes each option\'s facts, caption and the rows it adds or removes', () => {
+    const vary = compiled(script()).vary!;
+    expect(vary.selected).toBe(1);
+    expect(vary.options.map((o) => o.tables.get('qualified')!.rows.length)).toEqual([7, 5, 2]);
+    expect(vary.options.map((o) => o.facts!.map((f) => f.text))).toEqual([['7', 'Dee'], ['5', 'Dee'], ['2', 'Dee']]);
+    expect(vary.options[2].caption).toBe('2 of 8 reps reach the threshold; Dee sold the most.');
+    // 30,000 adds Ben and Gus; 50,000 drops Cai, Fay and Hal; the script's own option changes nothing.
+    expect(vary.options.map((o) => [o.added!.length, o.removed])).toEqual([[2, 0], [0, 0], [0, 3]]);
+  });
+
+  it('recomputes the takeaway, why, key ideas and pitfall for each option, so no text keeps the script\'s own count', () => {
+    const counted = script();
+    counted.takeaway = '{rows:qualified} reps qualify.';
+    counted.scenes[0].why = 'Only {rows:qualified} stay above it.';
+    counted.ideas = ['{rows:qualified} reps clear the bar.', 'A threshold is a WHERE condition.'];
+    counted.pitfall = 'Miscounting the {rows:qualified} reps.';
+    const option = compiled(counted).vary!.options[2];
+    expect([option.takeaway, option.why, option.ideas, option.pitfall]).toEqual([
+      '2 reps qualify.',
+      'Only 2 stay above it.',
+      ['2 reps clear the bar.', 'A threshold is a WHERE condition.'],
+      'Miscounting the 2 reps.',
+    ]);
+  });
+
+  it('keeps a narration that is blank for one option, so the view can hide it', () => {
+    const blank = script();
+    blank.objects[0].rows.find((row: unknown[]) => row[0] === 'Dee')[1] = '';
+    blank.scenes[0].why = '{row:qualified:region:2}';
+    blank.pitfall = '{row:qualified:region:2}';
+    const options = compiled(blank).vary!.options;
+    expect(options.map((o) => [o.why, o.pitfall])).toEqual([['South', 'South'], ['East', 'East'], ['', '']]);
+  });
+
+  it('needs a vary control and one scene that shows the varied table or its chart', () => {
+    const { vary: _, ...noVary } = script();
+    expect(text(noVary)).toContain('an explorer needs a "vary" control');
+    const two = script();
+    two.scenes = [two.scenes[0], two.scenes[0]];
+    expect(text(two)).toMatch(/scenes/);
+    const elsewhere = script();
+    elsewhere.scenes[0].show = ['reps'];
+    elsewhere.scenes[0].actions = [];
+    expect(text(elsewhere)).toContain('shows "qualified" (the vary target) or a chart of it');
+  });
+
+  it('rejects a caption an option can\'t compute, naming the option', () => {
+    const fragile = script();
+    fragile.scenes[0].caption = 'Cai sold {value:qualified:sales:Cai}.';
+    expect(text(fragile)).toMatch(/vary\.options\.2: with 50000: .*no row of "qualified" starts with "Cai"/);
+  });
+
+  it('keeps snapshot and compare without a try-it control', () => {
+    expect(text({ ...script(), format: 'snapshot' })).toContain('a snapshot has no "try it" control');
   });
 });

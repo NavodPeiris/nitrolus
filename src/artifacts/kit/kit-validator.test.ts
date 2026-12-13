@@ -278,7 +278,7 @@ describe('drawings are checked before saving', () => {
 });
 
 describe('demo explainers (data pack on)', () => {
-  const pages = ['sql-joins.html', 'query-order.html', 'clt.html', 'kmeans-3d.html', 'snapshot-sales.html', 'compare-joins.html', 'excel-bonus.html', 'film-aggregations.html', 'matrix-pivot.html', 'running-total.html', 'sales-chart.html', 'union-all.html'];
+  const pages = ['sql-joins.html', 'query-order.html', 'clt.html', 'kmeans-3d.html', 'snapshot-sales.html', 'compare-joins.html', 'explorer-commission.html', 'excel-bonus.html', 'film-aggregations.html', 'matrix-pivot.html', 'running-total.html', 'sales-chart.html', 'union-all.html'];
   const generated = ['generated/sql-joins.html', 'generated/sql-joins-rev2.html', 'generated/query-order.html', 'generated/clt.html', 'generated/kmeans-3d.html'];
   it.each([...pages, ...generated])('%s passes the real validator', async (file) => {
     const prepared = prepare(demo(file), { kit: true, three: true });
@@ -305,9 +305,10 @@ describe('kit bundles', () => {
     const root = fileURLToPath(new URL('../../../', import.meta.url));
     // Throws (non-zero exit) when the committed bundles are stale or a bundle pulls in a server module.
     execFileSync(process.execPath, ['scripts/build-kit.mjs', '--check'], { cwd: root, stdio: 'pipe' });
-    // 150 KiB: the player with narration and notes, packs and code languages; 33 KiB of CSS.
-    expect(Buffer.byteLength(KIT.js)).toBeLessThan(150 * 1024);
-    expect(Buffer.byteLength(KIT.css)).toBeLessThan(33 * 1024);
+    // 155 KiB: the player with narration and notes, packs and code languages, the Explorer format and the Trace Inspector (prototype);
+    // 38 KiB of CSS for snapshot and compare in the Notes' card language.
+    expect(Buffer.byteLength(KIT.js)).toBeLessThan(155 * 1024);
+    expect(Buffer.byteLength(KIT.css)).toBeLessThan(38 * 1024);
     // Theme tokens only: no hard-coded colors in the kit stylesheet.
     expect(KIT.css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
   }, 120_000);

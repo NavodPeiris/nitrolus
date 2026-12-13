@@ -13,7 +13,7 @@ export { compileScript, compileStoredScript, type CompiledScript, type CompileRe
 export { DATASETS, datasetReference, type Dataset } from './core/datasets.js';
 export { dataPack, packConfig, type KitPack, type KitPackConfig } from './core/packs.js';
 export { CORE_LANGUAGES, type LanguageDef } from './core/languages.js';
-export { kitInstructions, kitDrawingInstructions, kitDesignSkill, needsDrawing, drawsCustom, isExplainer } from './prompt.js';
+export { kitInstructions, kitDrawingInstructions, kitExplorerInstructions, kitDesignSkill, needsDrawing, needsExplorer, drawsCustom, isExplainer } from './prompt.js';
 export { sceneRule, type KitPlan } from './check.js';
 
 /** Versions recorded in a kit page's runtime version. */

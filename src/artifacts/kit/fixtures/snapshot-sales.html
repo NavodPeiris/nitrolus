@@ -24,9 +24,12 @@
     { "caption": "April is the best month at {value:monthly:revenue:2024-04}; March dips to {value:monthly:revenue:2024-03} because East sold nothing.",
       "show": ["bars", "sql"],
       "actions": [ { "do": "highlight", "target": "bars", "max": "revenue", "tone": "accent", "say": "The tallest bar is {max:monthly:month:revenue}." },
-        { "do": "highlight", "target": "bars", "rows": [2], "tone": "warn", "say": "March is the only dip." }, { "do": "note", "target": "bars", "row": 2, "text": "Only North and South sold in March.", "tone": "warn" } ] }
+        { "do": "highlight", "target": "bars", "rows": [2], "tone": "warn", "say": "March is the only dip." }, { "do": "note", "target": "bars", "row": 2, "text": "Only North and South sold in March.", "tone": "warn" } ],
+      "why": "A total hides who sold: one region missing is enough to make a month look weak." }
   ],
-  "facts": [ { "label": "Best month", "text": "{max:monthly:month:revenue}" }, { "label": "Its revenue", "text": "{value:monthly:revenue:2024-04}" } ]
+  "facts": [ { "label": "Best month", "text": "{max:monthly:month:revenue}" }, { "label": "Its revenue", "text": "{value:monthly:revenue:2024-04}" } ],
+  "ideas": [ "GROUP BY month gives one revenue total per month.", "A month with a region missing looks like a dip in the total." ],
+  "pitfall": "Ordering by a month name puts Apr before Jan; order by the ISO month (2024-01) instead."
 }
 </script>
 <script>Kit.present(document.getElementById('stage'));</script>

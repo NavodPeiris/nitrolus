@@ -12,7 +12,7 @@ import { KitError, LIMITS } from './limits.js';
 import { columnIndex, type Cell, type Row, type Table } from './sql.js';
 import type { KitObject, TableObject } from './scene.js';
 
-export const FORMATS = ['walkthrough', 'film', 'compare', 'snapshot'] as const;
+export const FORMATS = ['walkthrough', 'film', 'compare', 'snapshot', 'explorer'] as const;
 export type Format = (typeof FORMATS)[number];
 
 export type CompareSide = {

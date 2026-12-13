@@ -46,6 +46,10 @@ export class TableView {
   rows = new Map<string, HTMLTableRowElement>();
   data?: Table;
   readonly sheet: boolean;
+  /** Rows open the Trace Inspector: the id of the hint that says so, set by `traceable`. */
+  traced = '';
+  /** Closes this table's open trace: its rows are about to change. */
+  untrace?: () => void;
 
   constructor(readonly object: TableObject) {
     const title = object.alias ? `${object.title} (${object.alias})` : object.title;
@@ -96,6 +100,7 @@ export class TableView {
 
   /** Renders `data`; returns the new row elements by key. */
   render(data: Table) {
+    this.untrace?.();
     this.data = data;
     const table = el('table', 'nlk-table');
     const caption = el('caption', 'nlk-marker', this.object.title);
@@ -130,6 +135,10 @@ export class TableView {
   row(data: Table, key: string, cells: Cell[]) {
     const tr = el('tr');
     tr.dataset.key = key;
+    if (this.traced) {
+      tr.tabIndex = 0;
+      tr.setAttribute('aria-describedby', this.traced);
+    }
     if (this.sheet) {
       const number = el('th', 'nlk-rownum', String(this.rows.size + 2));
       number.scope = 'row';

@@ -11,7 +11,9 @@
  *
  * `kitInstructions` (everything charts, code, tables and distributions need)
  * goes with every generation, `kitDrawingInstructions` (custom drawings and
- * 3D) only when `needsDrawing` says a drawing may be needed. The text is
+ * 3D) only when `needsDrawing` says a drawing may be needed, and
+ * `kitExplorerInstructions` (the what-if format) only when `needsExplorer`
+ * says the request is a what-if. The text is
  * written with the default names (`Kit`, `nl`) and renamed to the runtime's
  * names.
  */
@@ -290,6 +292,33 @@ function named(text: string, names: KitNames) {
 
 /** Custom drawing and 3D rules; send them when `needsDrawing` says so. */
 export const kitDrawingInstructions = (names: KitNames = DEFAULT_KIT_NAMES): string => named(DRAWING_RULES, names);
+
+const EXPLORER_RULES = `Scene kit explorer format (for a what-if: the learner changes one value and watches the result):
+- "format": "explorer" with a "vary" control and exactly one scene showing the varied table or its chart (optionally the code),
+  highlight and note only, each with a "say". The control leads the page; every option is computed when the page is saved.
+- Choose it over a walkthrough when the request is about changing a value (a threshold, a LIMIT, a join kind, a sort order) rather
+  than stepping through a query.
+- "facts" (up to 4), the caption, why, takeaway, ideas and pitfall are recomputed for every option, so use placeholders that hold
+  for any option: {rows:t}, {max:t:col:by}, {min:t:col:by}, {row:t:col:1}; never {value:t:col:row} for a row an option may drop.
+  Titles and labels stay fixed: never put a count or a value in them.
+- "How to read this" points describe the script's own option; the kit marks the rows each other option adds or removes.
+- Name the control with "label" (like "Threshold"). An explorer never samples or draws.`;
+
+/** The explorer format's rules (data pack); send them when `needsExplorer` says so. */
+export const kitExplorerInstructions = (names: KitNames = DEFAULT_KIT_NAMES): string => named(EXPLORER_RULES, names);
+
+/**
+ * Whether a request reads as a what-if, so the explorer rules are sent: a
+ * value to change, adjust or try, or a page that already is an explorer.
+ * Never without the data pack, which owns the format.
+ */
+export function needsExplorer(request: string, previousHtml?: string, options: { packs?: readonly KitPack[] | KitPackConfig } = {}) {
+  if (options.packs !== undefined && !configOf(options.packs).data) return false;
+  if (previousHtml && /"format"\s*:\s*"explorer"/.test(previousHtml)) return true;
+  return WHAT_IF.test(request);
+}
+const WHAT_IF =
+  /\b(explorers?|what if|what happens (if|when)|threshold|cut-?off|adjust|tweak|explore|play with|try (different|other|changing)|change (the|a) (value|threshold|limit|filter)|slider|vary|varying|sensitivity)\b/i;
 
 /** The design rules for an explainer, with the kit contract's theme rule. */
 export function kitDesignSkill(names: KitNames = DEFAULT_KIT_NAMES, options: { packs?: readonly KitPack[] | KitPackConfig } = {}): string {
