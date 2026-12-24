@@ -23,8 +23,11 @@ export {
   type ArtifactRuntime,
   type ArtifactTheme,
   type RuntimeOptions,
+  type TemplateReferences,
 } from "./runtime.js";
 export { themeScript, themeStyle, type ThemeLayerOptions } from "./theme.js";
+export { createRoadmapTemplate, roadmapSchema, roadmapTemplate, type Roadmap } from "./roadmap.js";
+export { artifactIntent, type ArtifactIntent, type ArtifactIntentReader } from "./intent.js";
 export { chartSchema, chartTemplate, defineArtifactTemplate, type ArtifactTemplate, type ChartData } from "./templates.js";
 export {
   generateArtifact,

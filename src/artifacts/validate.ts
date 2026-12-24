@@ -2,7 +2,7 @@ import { parse as parseJavaScript } from 'acorn';
 import { tokenize as tokenizeCss, TokenType, type CSSToken } from '@csstools/css-tokenizer';
 import { defaultTreeAdapter, parse, serialize, type DefaultTreeAdapterTypes as Tree, type Token } from 'parse5';
 import { fencedBlocks, unfencedText, wholeFence } from './format.js';
-import { checkKitMeta, collectFacts, drawingFacts, kitPlan, newKitScan, type KitPlan, type KitScan } from './kit/check.js';
+import { checkKitMeta, collectFacts, drawingFacts, kitPlan, newKitScan, type KitChecks, type KitPlan, type KitScan } from './kit/check.js';
 import { scenesId, type KitNames } from './kit/core/names.js';
 import type { KitPackConfig } from './kit/core/packs.js';
 
@@ -35,7 +35,7 @@ export interface ArtifactPolicy {
   /** Pages may use the scene kit (`<names.global>.*` and one
    * `#<prefix>-scenes` script), and its 3D extension when `three`. Set by
    * `artifactRuntime({ kit })`. */
-  kit?: { names: KitNames; three: boolean; packs?: KitPackConfig };
+  kit?: { names: KitNames; three: boolean; packs?: KitPackConfig; checks?: KitChecks };
 }
 
 export const BLOCKED_ELEMENTS = ['iframe', 'frame', 'frameset', 'object', 'embed', 'form', 'base', 'link', 'template', 'portal'];
@@ -407,13 +407,28 @@ function checkSource(source: string, add: (d: Diagnostic) => void) {
     add({ rule: 'missing-document', message: 'Provide one complete HTML document: <!DOCTYPE html>, then an <html> element' });
 }
 
+/** A new explainer has one render surface: the stage, and nothing the kit would draw over or beside. */
+function checkKitBody(doc: Tree.Document, names: KitNames, add: (rule: string, message: string) => void) {
+  const body = elements(doc).find((node) => node.tagName === 'body');
+  if (!body) return;
+  const content = body.childNodes.filter((node): node is Tree.Element => 'tagName' in node && !['script', 'style'].includes(node.tagName));
+  const [stage] = content;
+  if (
+    textOf(body).trim() ||
+    content.length !== 1 ||
+    !stage.attrs.some(({ name, value }) => name === 'id' && value === 'stage') ||
+    stage.childNodes.some((node) => 'tagName' in node)
+  )
+    add('kit-shell', `Use only <main id="stage">Short description</main> and the kit's scripts in <body>; put all lesson content in #${scenesId(names)}`);
+}
+
 function checkDocument(
   doc: Tree.Document,
   policy: Required<Pick<ArtifactPolicy, 'prefix'>> & ArtifactPolicy,
   add: (d: Diagnostic) => void,
 ): KitPlan | undefined {
   const { prefix } = policy;
-  const kit = policy.kit ? newKitScan(policy.kit.names, policy.kit.three, policy.kit.packs) : undefined;
+  const kit = policy.kit ? newKitScan(policy.kit.names, policy.kit.three, policy.kit.packs, policy.kit.checks) : undefined;
   const blockedElements = new Set([...BLOCKED_ELEMENTS, ...(policy.blockElements ?? [])]);
   const blockedGlobals = new Set(policy.blockGlobals ?? BLOCKED_GLOBALS);
   const simple = (rule: string, message: string) => add({ rule, message });
@@ -477,6 +492,7 @@ function checkDocument(
   }
   // Scene blocks were collected in reverse document order (elements()).
   kit?.scenes.reverse();
+  if (kit?.checks.checkShell && kit.scenes.length) checkKitBody(doc, kit.names, simple);
   return kit ? kitPlan(kit, add) : undefined;
 }
 

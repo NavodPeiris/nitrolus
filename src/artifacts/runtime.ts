@@ -4,7 +4,7 @@ import { themeScript, themeStyle, type ArtifactTheme } from './theme.js';
 import { ArtifactValidationError, elements, parseArtifact, textOf, type ArtifactPolicy } from './validate.js';
 import type { ArtifactTemplate } from './templates.js';
 import { kitBundles, kitCss, kitScript } from './kit/bundles.js';
-import type { KitPlan } from './kit/check.js';
+import type { KitChecks, KitPlan } from './kit/check.js';
 import { DEFAULT_KIT_NAMES, type KitNames } from './kit/core/names.js';
 import { packConfig, type KitPack, type KitPackConfig } from './kit/core/packs.js';
 
@@ -137,11 +137,10 @@ const scriptSafeJson = (data: unknown) =>
  * needed), inline styles and inline images: no network, frames, forms or
  * workers.
  */
-function injectRuntime(doc: Tree.Document, runtime: ArtifactRuntime, plan?: KitPlan) {
+function injectRuntime(doc: Tree.Document, runtime: ArtifactRuntime, plan?: KitPlan, libraries = libraryPlan(runtime, plan)) {
   const head = elements(doc).find((node) => node.tagName === 'head');
   if (!head) throw new Error('The page has no head');
   const marker = `data-${runtime.prefix}-runtime`;
-  const libraries = libraryPlan(runtime, plan);
   // The kit goes after the theme layer, which it reads, and before the
   // page's own scripts, which call it.
   const kit = plan && runtime.kit ? kitMarkup(runtime, plan, marker) : [];
@@ -171,9 +170,11 @@ function injectRuntime(doc: Tree.Document, runtime: ArtifactRuntime, plan?: KitP
  * Checks a generated page (`parseArtifact`) and makes it safe to show: the
  * normalized document with the runtime and its content security policy.
  * Throws `ArtifactValidationError` with diagnostics the model can fix.
+ * `checks` adds what this request asks of a kit page (ignored without the kit).
  */
-export function prepareArtifact(source: string, runtime: ArtifactRuntime) {
-  const { document, diagnostics, kit } = parseArtifact(source, runtime.policy);
+export function prepareArtifact(source: string, runtime: ArtifactRuntime, checks?: KitChecks) {
+  const policy = checks && runtime.policy.kit ? { ...runtime.policy, kit: { ...runtime.policy.kit, checks } } : runtime.policy;
+  const { document, diagnostics, kit } = parseArtifact(source, policy);
   if (!document) throw new ArtifactValidationError(diagnostics);
   return { ...injectRuntime(document, runtime, kit), runtimeVersion: kit && runtime.kit ? kitRuntimeVersion(runtime, kit) : runtime.version };
 }
@@ -207,6 +208,10 @@ function kitRuntimeVersion(runtime: ArtifactRuntime, plan: KitPlan) {
   ].join('/');
 }
 
+/** What your app found for a template's data, by the key its page looks up:
+ * a title and a type to label it (e.g. "Lesson"). Shown as text. */
+export type TemplateReferences = Record<string, { title: string; type: string }[]>;
+
 /** The runtime version of a page rendered from `template`. */
 export const templateRuntimeVersion = (template: Pick<ArtifactTemplate, 'id' | 'version'>, runtime: ArtifactRuntime) =>
   `template:${template.id}@${template.version}/${runtime.htmlVersion}`;
@@ -219,16 +224,23 @@ export const templateIdFromRuntime = (runtimeVersion: string) => /^template:([a-
  * A reviewed template rendered with data checked against its schema. The
  * template is your code and is held to the generated-page rules by its
  * tests, not per request; the data is only ever JSON inside a non-executing
- * data element (`#<prefix>-data`) at the end of the body.
+ * data element (`#<prefix>-data`) at the end of the body. `references` (what
+ * your app found for the data) goes in `#<prefix>-resources`, apart from the
+ * data, so a revision never takes it for the model's own.
  */
-export function prepareTemplate<DATA>(template: ArtifactTemplate<DATA>, data: unknown, runtime: ArtifactRuntime) {
+export function prepareTemplate<DATA>(template: ArtifactTemplate<DATA>, data: unknown, runtime: ArtifactRuntime, references?: TemplateReferences) {
   const parsed = template.schema.parse(data);
   const doc = parse(template.html);
   const body = elements(doc).find((node) => node.tagName === 'body');
   if (!body) throw new Error(`Template ${template.id} needs a body`);
   const block = parseFragment(`<script type="application/json" id="${runtime.dataId}">${scriptSafeJson(parsed)}</script>`).childNodes[0];
   defaultTreeAdapter.appendChild(body, block);
-  return { ...injectRuntime(doc, runtime), runtimeVersion: templateRuntimeVersion(template, runtime), data: parsed };
+  if (references && Object.keys(references).length) {
+    const marker = `data-${runtime.prefix}-runtime`;
+    const resources = parseFragment(`<script ${marker} type="application/json" id="${runtime.prefix}-resources">${scriptSafeJson(references)}</script>`);
+    defaultTreeAdapter.appendChild(body, resources.childNodes[0]);
+  }
+  return { ...injectRuntime(doc, runtime, undefined, template.libraries === false ? [] : runtime.libraries), runtimeVersion: templateRuntimeVersion(template, runtime), data: parsed };
 }
 
 const isTemplateData = (node: Tree.Element, dataId: string) =>

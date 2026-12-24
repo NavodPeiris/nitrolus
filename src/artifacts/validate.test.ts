@@ -299,7 +299,7 @@ describe('prepareArtifact', () => {
     expect(themeScript).toBeGreaterThan(themeStyle);
     expect(html.indexOf('body {color: black}')).toBeGreaterThan(themeScript);
     expect(html).toContain(':root[data-ex-theme="dark"]');
-    expect(html).toContain(':where(html){background:var(--ex-bg)');
+    expect(html).toContain(':where(html){background:var(--ex-page)');
   });
 
   it('recovers generated source for a revision without resending Chart.js or CSP', async () => {

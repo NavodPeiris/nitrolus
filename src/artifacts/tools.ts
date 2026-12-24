@@ -12,6 +12,8 @@ import {
   type ArtifactFailure,
   type GenerateArtifactOptions,
 } from "./generate.js";
+import { artifactIntent, recentUserText, type ArtifactIntentReader } from "./intent.js";
+import { activeKit } from "./kit/core/packs.js";
 import type { SkippedVisual, VisualTurnGuard } from "./visual-guard.js";
 import { ArtifactValidationError, dataFromPrepared, templateIdFromRuntime, type ArtifactRuntime } from "./runtime.js";
 import { ArtifactConflictError, ArtifactNotFoundError, type ArtifactStore } from "./store.js";
@@ -174,6 +176,12 @@ export interface ArtifactToolsOptions<CTX extends ArtifactToolContext = Artifact
   normalizeName?: (name: string) => string;
   names?: { create?: string; revise?: string };
   onError?: (failure: ArtifactToolFailure, error: unknown) => void;
+  /** With a scene kit in the runtime, reads what the user asked for, so
+   * their words decide over the chat model's paraphrase: a named format, a
+   * conversion, "keep it as a film", a tool or a learning path (which needs
+   * a template with the id `roadmap`). Explainers must then use the kit.
+   * Default `artifactIntent` (English); `false` leaves it all to the model. */
+  intent?: ArtifactIntentReader | false;
   /** The kind a free-form HTML page claims on the turn's `visualGuard`.
    * Default `explainer`. */
   visualKind?: string;
@@ -215,6 +223,9 @@ export function plainArtifactName(name: string) {
     .trim();
   return decoded || name;
 }
+
+/** What a call builds, after reading what the user asked for. */
+type Route = { template: string | undefined; request: string } & Pick<GenerateArtifactOptions, "explainer" | "requestedFormat" | "keepFormat">;
 
 class FailedCall extends Error {
   constructor(readonly failure: ArtifactToolFailure) {
@@ -299,7 +310,7 @@ export function artifactTools<CTX extends ArtifactToolContext = ArtifactToolCont
     ctx: CTX,
     operationId: string,
     input: { kind: string; size?: string; name: string; request: string; isNew: boolean },
-    extra: Pick<GenerateArtifactOptions, "previous" | "previousRuntimeVersion"> = {},
+    extra: Pick<GenerateArtifactOptions, "previous" | "previousRuntimeVersion" | "explainer" | "requestedFormat" | "keepFormat"> = {},
   ) {
     const selected = templates.find((t) => t.id === input.kind);
     const size = input.size ?? (input.isNew && !selected ? options.defaultSize : undefined);
@@ -344,6 +355,37 @@ export function artifactTools<CTX extends ArtifactToolContext = ArtifactToolCont
   const kit = options.runtime.kit;
   /** The kind a visual explainer is built as: free-form HTML. */
   const explainerKind = format ? "html" : "custom";
+  const readIntent = kit && options.intent !== false ? (options.intent ?? artifactIntent) : undefined;
+  const hasRoadmap = templates.some((t) => t.id === "roadmap");
+
+  /** What a call builds: the user's latest message decides, then the request
+   * (a reply such as "yes please" says nothing, so the offer the model acts
+   * on does), and with no signal in either the model's own choice stands. */
+  function route(input: { template?: string; request: string }, ctx: CTX, revision: boolean): Route {
+    if (!kit || !readIntent) return { template: input.template, request: input.request };
+    const spokenText = recentUserText(ctx.conversation, 1);
+    const spoken = spokenText ? readIntent(spokenText, { revision }) : undefined;
+    // A revision's keep or explicit conversion wins over a template the model
+    // named; otherwise a named template stands.
+    const decided = revision && (spoken?.kind === "keep" || (spoken?.kind === "explainer" && spoken.format));
+    const open = !input.template || input.template === "custom" || input.template === "html";
+    const intent = decided ? spoken : open ? (spoken ?? readIntent(input.request, { revision })) : undefined;
+    const as = (template: string | undefined, more: Partial<Route> = {}): Route => ({ template, request: input.request, ...more });
+    if (intent?.kind === "keep" && revision) return as(undefined, { keepFormat: true });
+    if (intent?.kind === "explainer" && (!revision || intent.format)) {
+      const requestedFormat = intent.format && activeKit(kit.packs).formats.has(intent.format) ? intent.format : undefined;
+      // A format this kit lacks converts nothing.
+      if (revision && !requestedFormat) return as(input.template);
+      const hints = [intent.hint, requestedFormat && `Use the ${requestedFormat} format.`].filter(Boolean);
+      return as(explainerKind, { explainer: true, requestedFormat, request: [input.request, ...hints].join("\n") });
+    }
+    if (intent?.kind === "tool" && !revision) return as("custom", { explainer: false });
+    if (intent?.kind === "roadmap" && !revision && hasRoadmap) return as("roadmap");
+    return as(input.template ?? (revision ? undefined : explainerKind));
+  }
+  /** Beside a component format, `html` is the kit's kind: such a page must be an explainer. */
+  const mustExplain = (routed: Route, kind: string) => routed.explainer ?? (readIntent && format && kind === "html" ? true : undefined);
+
   const sizeRule = size ? " Never ask how big it should be: pass size only when the user said (quick, short, in depth)." : "";
   const name = z.string().trim().min(1).max(200).describe(d.name ?? "Artifact name");
   const request = z
@@ -360,6 +402,9 @@ export function artifactTools<CTX extends ArtifactToolContext = ArtifactToolCont
     ? "Makes and saves an artifact when the user asks to see, visualize or animate a concept, or asks for a chart, graph, simulation, explainer, presentation or artifact. " +
       `For seeing or understanding a concept, make a visual explainer (kind "${explainerKind}"); a plain question in conversation is answered in the chat instead, never both. ` +
       `A request to make an artifact about a concept is a visual explainer too${format ? '; use "custom" only for a tool the user operates (a calculator, dashboard or what-if explorer)' : ""}. ` +
+      (hasRoadmap
+        ? 'For a learning progression (how to master a skill, where to start, what to learn next), make a "roadmap" even without that word; a procedure or a concept alone is not one. '
+        : "") +
       "Prefer a template when one fits. Never add quiz or practice questions unless the user asked for them." +
       sizeRule +
       " Never put HTML in the chat or the arguments. If it fails, follow the failure message instead of retrying."
@@ -367,7 +412,7 @@ export function artifactTools<CTX extends ArtifactToolContext = ArtifactToolCont
       sizeRule;
   const createKinds = kit
     ? [
-        ...templates.map((t) => `"${t.id}" (${t.purpose}; only for content the user gave)`),
+        ...templates.map((t) => `"${t.id}" (${t.purpose}${t.id === "roadmap" ? "" : "; only for content the user gave"})`),
         `"${explainerKind}": a visual explainer, the default for explaining or visualizing a concept, in the format that suits the request: a step-by-step walkthrough, a side-by-side comparison or a single computed result (computed tables, sampling and distributions, diagrams${kit.three ? ", 3D" : ""}). A chart of sample data or of a computed result is one too`,
         ...(format ? [`"custom": ${options.customDescription ?? "a tool the user operates with controls (a calculator, dashboard or what-if explorer)"}`] : []),
       ].join("; ")
@@ -387,18 +432,24 @@ export function artifactTools<CTX extends ArtifactToolContext = ArtifactToolCont
     ui: { kind: "builtin", component: "artifact", from: "output" },
     ...(toModel && { toModel }),
     execute: async (input: { name: string; request: string; template?: string; size?: string }, ctx: CTX & { toolCallId?: string }) => {
-      const kind = kindFor(input.template, undefined);
+      const routed = route(input, ctx, false);
+      const kind = kindFor(routed.template, undefined);
       // A free-form HTML page is a visual answer: it claims the turn
       // (synchronously, so parallel calls are covered). A skipped call never
       // enters the queue, so it is neither a success nor a failure.
-      const freeForm = kind === "html" || (kind === "custom" && !format);
+      const freeForm = kind === "html" || kind === "roadmap" || (kind === "custom" && !format);
       const claim = freeForm ? ctx.visualGuard?.claim(options.visualKind ?? "explainer") : undefined;
       if (claim && "skipped" in claim) return claim.skipped;
       const execution = run(ctx, async (operationId) => {
         const artifactName = normalize(input.name);
         const done = await options.store.findOperation(ctx.ownerId, operationId);
         if (done) return { success: true, artifactId: done.artifactId, revision: done.revision, name: artifactName, replay: true };
-        const content = await generate(ctx, operationId, { kind, size: input.size, name: artifactName, request: input.request, isNew: true });
+        const content = await generate(
+          ctx,
+          operationId,
+          { kind, size: input.size, name: artifactName, request: routed.request, isNew: true },
+          { explainer: mustExplain(routed, kind), requestedFormat: routed.requestedFormat },
+        );
         const saved = await options.store.create({ ownerId: ctx.ownerId, name: artifactName, threadId: ctx.threadId, operationId, content });
         return { success: true, artifactId: saved.artifact.id, revision: saved.revision, name: saved.artifact.name };
       });
@@ -445,13 +496,20 @@ export function artifactTools<CTX extends ArtifactToolContext = ArtifactToolCont
         const templateId = base.templateId ?? templateIdFromRuntime(base.runtimeVersion);
         const data = templateId && (base.data ?? dataFromPrepared(base.html, options.runtime.prefix));
         if (templateId && data === undefined) return fail("not-found");
-        const kind = kindFor(input.template, kindOf(base));
+        const routed = route(input, ctx, true);
+        const kind = kindFor(routed.template, kindOf(base));
         const previous = templateId ? { templateId, data } : { source: base.html };
         const content = await generate(
           ctx,
           operationId,
-          { kind, size: input.size, name: artifactName, request: input.request, isNew: false },
-          { previous, previousRuntimeVersion: base.runtimeVersion },
+          { kind, size: input.size, name: artifactName, request: routed.request, isNew: false },
+          {
+            previous,
+            previousRuntimeVersion: base.runtimeVersion,
+            explainer: mustExplain(routed, kind),
+            requestedFormat: routed.requestedFormat,
+            keepFormat: routed.keepFormat,
+          },
         );
         const saved = await options.store.revise({
           ownerId: ctx.ownerId,

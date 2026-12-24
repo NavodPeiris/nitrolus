@@ -5,6 +5,7 @@
  */
 import { compileStoredScript } from './core/scene.js';
 import { scenesId, type KitNames } from './core/names.js';
+import type { Format } from './core/formats.js';
 import type { KitPackConfig } from './core/packs.js';
 
 type AstNode = Record<string, any>;
@@ -26,10 +27,21 @@ type DrawingFacts = { three: boolean; motion: string[] };
 /** A problem with its fixed rule (never page text) and the message for the model. */
 export type KitProblem = { rule: string; message: string };
 
+/** What one request asks of its page, beyond the kit's own rules. */
+export type KitChecks = {
+  /** The page must be a kit page: it needs a scene script. */
+  requireScenes?: boolean;
+  /** A kit page's body holds only the stage and the kit's scripts. */
+  checkShell?: boolean;
+  /** The format its scene script must have. */
+  format?: Format;
+};
+
 /** The kit checks' state for one page. */
 export type KitScan = {
   names: KitNames;
   packs: KitPackConfig;
+  checks: KitChecks;
   /** 3D is allowed. */
   three: boolean;
   threeMeta: boolean;
@@ -45,9 +57,10 @@ export type KitPlan = {
   globals: ReadonlySet<string>;
 };
 
-export const newKitScan = (names: KitNames, three: boolean, packs: KitPackConfig = {}): KitScan => ({
+export const newKitScan = (names: KitNames, three: boolean, packs: KitPackConfig = {}, checks: KitChecks = {}): KitScan => ({
   names,
   packs,
+  checks,
   three,
   threeMeta: false,
   scenes: [],
@@ -310,6 +323,8 @@ export function kitPlan(scan: KitScan, add: (problem: KitProblem) => void): KitP
     const result = compileStoredScript(scenes[0], scan.packs);
     if ('diagnostics' in result) for (const d of result.diagnostics) add({ rule: sceneRule(d), message: `${id}: ${d}` });
     else {
+      if (scan.checks.format && result.compiled.format !== scan.checks.format)
+        add({ rule: 'kit-scene-format', message: `${id}: format: use the requested format "${scan.checks.format}"` });
       calls = result.compiled.calls;
       needsThree = result.compiled.three;
       for (const scene of result.compiled.scenes)
@@ -317,6 +332,11 @@ export function kitPlan(scan: KitScan, add: (problem: KitProblem) => void): KitP
           if (action.do === 'call' && result.compiled.objects.get(action.target)?.type === 'three') threeCalls.add(action.fn);
     }
   }
+  if (scan.checks.requireScenes && scenes.length === 0 && !uses)
+    add({
+      rule: 'kit-scene-count',
+      message: `Make this page a scene-kit explainer with a valid <script type="application/json" id="${id}"> block. Replace the standalone page with the kit, custom drawings included`,
+    });
   // A page that uses the kit needs its scene script, or it saves and shows the
   // player's error card. Starting is the kit's: it plays the scene block once
   // the page has loaded, whether or not the page's own present() ran.

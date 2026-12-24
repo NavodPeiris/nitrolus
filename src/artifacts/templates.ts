@@ -17,6 +17,8 @@ export interface ArtifactTemplate<DATA = unknown> {
   guidance: string;
   schema: z.ZodType<DATA>;
   html: string;
+  /** `false` leaves the runtime's libraries out of its pages. */
+  libraries?: boolean;
   /** Example data, for previews and tests. */
   sample: DATA;
 }
