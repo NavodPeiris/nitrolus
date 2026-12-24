@@ -1,6 +1,6 @@
 /**
  * Nitrolus's speed checks: the numbers behind the comparison table, run
- * against the AI SDK path in the same process so anyone can re-run them.
+ * against the AI SDK in the same process so anyone can re-run them.
  *
  *   pnpm bench                       # measure, print, write bench/results.json
  *   pnpm bench:check                 # also fail on a metric >5% worse than bench/baseline.json
@@ -9,11 +9,13 @@
  * Each metric is the median of several runs. Times vary between machines,
  * so make the baseline on the machine that checks against it (the CI runner).
  */
-import { AbstractChat, type ChatState, type ChatStatus, type ChatTransport, type UIMessage, type UIMessageChunk } from 'ai';
+import { AbstractChat, convertToModelMessages, isStepCount, streamText, tool, type ChatState, type ChatStatus, type ChatTransport, type UIMessage, type UIMessageChunk } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import * as z from 'zod';
 import { SharedChat } from '../src/client/chat-store.js';
+import { defineTool } from '../src/core/tool.js';
 import { createChat } from '../src/server/chat.js';
 import { memoryThreadStore } from '../src/server/thread-store.js';
 
@@ -52,6 +54,58 @@ const fastModel = (deltas: number) =>
     }),
   });
 
+const formInput = z.object({ fields: z.array(z.object({ name: z.string(), value: z.string() })) });
+const fillForm = { description: 'Fills a form', execute: async () => ({ ok: true }) };
+
+/** A model that fills in a form of `fields` fields, one piece at a time,
+ * then says so. */
+const formModel = (fields: number) => {
+  let step = 0;
+  return new MockLanguageModelV4({
+    doStream: async (options) => {
+      if (step++ > 0) return fastModel(1).doStream(options);
+      return {
+        stream: new ReadableStream({
+          start(controller) {
+            const emit = (part: object) => controller.enqueue(part as never);
+            emit({ type: 'stream-start', warnings: [] });
+            emit({ type: 'tool-input-start', id: 'f', toolName: 'fill-form' });
+            let json = '';
+            for (let i = 0; i <= fields; i++) {
+              const piece = i === fields ? ']}' : `${i ? ',' : '{"fields":['}{"name":"field${i}","value":"${'v'.repeat(40)}"}`;
+              json += piece;
+              emit({ type: 'tool-input-delta', id: 'f', delta: piece });
+            }
+            emit({ type: 'tool-input-end', id: 'f' });
+            emit({ type: 'tool-call', toolCallId: 'f', toolName: 'fill-form', input: json });
+            emit({ type: 'finish', finishReason: { unified: 'tool-calls', raw: undefined }, usage });
+            controller.close();
+          },
+        }),
+      };
+    },
+  });
+};
+
+/** The same turn on the AI SDK alone, saving the conversation when it ends
+ * the way its docs do (`originalMessages`, `onEnd`): createChat saves it too.
+ * `NITROLUS_BENCH_NO_SAVE=1` leaves saving out. */
+const aiSdkTurn = async (model: MockLanguageModelV4) => {
+  const originalMessages: UIMessage[] = [{ id: 'm1', role: 'user', parts: [{ type: 'text', text: 'Go' }] }];
+  const saved = new Map<string, UIMessage[]>();
+  const result = streamText({
+    model,
+    system: 's',
+    messages: await convertToModelMessages(originalMessages),
+    tools: { 'fill-form': tool({ ...fillForm, inputSchema: formInput }) },
+    stopWhen: isStepCount(5),
+  });
+  if (process.env.NITROLUS_BENCH_NO_SAVE) return result.toUIMessageStreamResponse().text();
+  return result
+    .toUIMessageStreamResponse({ originalMessages, generateMessageId: () => 'a1', onEnd: ({ messages }) => void saved.set('t', messages) })
+    .text();
+};
+
 let thread = 0;
 const send = (chat: ReturnType<typeof createChat>, extra: object = {}) =>
   chat.handler(
@@ -62,11 +116,12 @@ const send = (chat: ReturnType<typeof createChat>, extra: object = {}) =>
     }),
   );
 const chatWith = (model: MockLanguageModelV4, engine: 'ai-sdk' | 'single-pass') =>
-  createChat({ authenticate: async () => ({ id: 'u' }), tools: [], toolContext: () => ({}), model, system: 's', threads: memoryThreadStore(), engine });
+  createChat({ authenticate: async () => ({ id: 'u' }), tools: [defineTool({ name: 'fill-form', input: formInput, ...fillForm })], toolContext: () => ({}), model, system: 's', threads: memoryThreadStore(), engine });
 
-/** The AI SDK's React state, as `@ai-sdk/react` keeps it: every update
- * deep-clones the message being streamed. */
-class CloningState implements ChatState<UIMessage> {
+/** The AI SDK's React state, as `@ai-sdk/react` 4.0.166 keeps it: every
+ * update copies the message being streamed and each of its parts, not what
+ * they hold. (Earlier versions deep-cloned the message.) */
+class CopyingState implements ChatState<UIMessage> {
   status: ChatStatus = 'ready';
   error: Error | undefined;
   messages: UIMessage[];
@@ -76,13 +131,16 @@ class CloningState implements ChatState<UIMessage> {
   pushMessage = (message: UIMessage) => void (this.messages = this.messages.concat(message));
   popMessage = () => void (this.messages = this.messages.slice(0, -1));
   replaceMessage = (index: number, message: UIMessage) => {
-    this.messages = [...this.messages.slice(0, index), structuredClone(message), ...this.messages.slice(index + 1)];
+    this.messages = [...this.messages.slice(0, index), this.snapshot(message), ...this.messages.slice(index + 1)];
   };
-  snapshot = <T>(value: T): T => structuredClone(value);
+  snapshot = <T>(value: T): T => {
+    const message = value as UIMessage | undefined;
+    return message && Array.isArray(message.parts) ? ({ ...message, parts: message.parts.map((part) => ({ ...part })) } as T) : value;
+  };
 }
-class CloningChat extends AbstractChat<UIMessage> {
+class CopyingChat extends AbstractChat<UIMessage> {
   constructor(init: { id: string; messages: UIMessage[]; transport: ChatTransport<UIMessage> }) {
-    super({ ...init, state: new CloningState(init.messages) });
+    super({ ...init, state: new CopyingState(init.messages) });
   }
 }
 
@@ -112,9 +170,9 @@ const replyTransport = (deltas: number, withTool = false): ChatTransport<UIMessa
         if (withTool) {
           // A large form the model fills in, one field at a time.
           controller.enqueue({ type: 'tool-input-start', toolCallId: 'f', toolName: 'fill-form' });
-          let json = '{"fields":[';
+          let json = '';
           for (let i = 0; i < 400; i++) {
-            const piece = `${i ? ',' : ''}{"name":"field${i}","value":"${'v'.repeat(40)}"}`;
+            const piece = `${i ? ',' : '{"fields":['}{"name":"field${i}","value":"${'v'.repeat(40)}"}`;
             json += piece;
             controller.enqueue({ type: 'tool-input-delta', toolCallId: 'f', inputTextDelta: piece });
           }
@@ -135,20 +193,36 @@ const replyTransport = (deltas: number, withTool = false): ChatTransport<UIMessa
 });
 
 /** Lower is better for every metric. */
-type Metric = { name: string; unit: string; nitrolus: number; aiSdk?: number };
+type Metric = {
+  name: string;
+  unit: string;
+  nitrolus: number;
+  /** Server metrics: the same on createChat's default engine, which runs the
+   * AI SDK's loop. `nitrolus` is the single-pass engine. */
+  nitrolusDefault?: number;
+  aiSdk?: number;
+};
 
-it('measures nitrolus against the AI SDK path', async () => {
+it('measures nitrolus against the AI SDK', async () => {
   const metrics: Metric[] = [];
   const CHUNKS = 20_000;
 
   // 1. Server work per streamed word, through createChat end to end.
-  const perWord = async (engine: 'ai-sdk' | 'single-pass') =>
-    ((await measure(async () => {
-      await (await send(chatWith(fastModel(CHUNKS), engine))).text();
-    })) *
-      1000) /
-    CHUNKS;
-  metrics.push({ name: 'Server work per streamed word', unit: 'µs', nitrolus: await perWord('single-pass'), aiSdk: await perWord('ai-sdk') });
+  const serverWork = async (model: () => MockLanguageModelV4, scale = 1) => {
+    const on = async (engine: 'ai-sdk' | 'single-pass') =>
+      (await measure(async () => {
+        await (await send(chatWith(model(), engine))).text();
+      })) * scale;
+    return {
+      nitrolus: await on('single-pass'),
+      nitrolusDefault: await on('ai-sdk'),
+      aiSdk: (await measure(async () => {
+        await aiSdkTurn(model());
+      })) * scale,
+    };
+  };
+  metrics.push({ name: 'Server work per streamed word', unit: 'µs', ...(await serverWork(() => fastModel(CHUNKS), 1000 / CHUNKS)) });
+  metrics.push({ name: 'Server work while a 1,600-field form fills in', unit: 'ms', ...(await serverWork(() => formModel(1600))) });
 
   // 2. Client work for one long answer after a large tool result.
   const clientTime = (make: (transport: ChatTransport<UIMessage>) => AbstractChat<UIMessage>, withTool: boolean) =>
@@ -160,13 +234,34 @@ it('measures nitrolus against the AI SDK path', async () => {
     name: 'Client work for one long answer after a 300 KB tool result',
     unit: 'ms',
     nitrolus: await clientTime((transport) => new SharedChat({ id: 'a', messages: [], transport }), false),
-    aiSdk: await clientTime((transport) => new CloningChat({ id: 'b', messages: [], transport }), false),
+    aiSdk: await clientTime((transport) => new CopyingChat({ id: 'b', messages: [], transport }), false),
   });
   metrics.push({
     name: 'Client work while a 400-field form fills in',
     unit: 'ms',
     nitrolus: await clientTime((transport) => new SharedChat({ id: 'c', messages: [], transport }), true),
-    aiSdk: await clientTime((transport) => new CloningChat({ id: 'd', messages: [], transport }), true),
+    aiSdk: await clientTime((transport) => new CopyingChat({ id: 'd', messages: [], transport }), true),
+  });
+
+  // How often a finished card's data gets a new object while text streams
+  // after it: a memoized card re-renders each time.
+  const copiesOfFinishedCard = async (chat: AbstractChat<UIMessage>) => {
+    const seen = new Set<unknown>();
+    const state = (chat as unknown as { state: ChatState<UIMessage> }).state;
+    const replace = state.replaceMessage;
+    state.replaceMessage = (index, message) => {
+      replace(index, message);
+      const card = state.messages[index]!.parts.find((part) => part.type === 'tool-run-sql') as { state: string } | undefined;
+      if (card?.state === 'output-available') seen.add(card);
+    };
+    await chat.sendMessage({ text: 'Explain' });
+    return seen.size;
+  };
+  metrics.push({
+    name: 'New copies of a finished card while 2,000 words stream',
+    unit: 'copies',
+    nitrolus: await copiesOfFinishedCard(new SharedChat({ id: 'e', messages: [], transport: replyTransport(2000) })),
+    aiSdk: await copiesOfFinishedCard(new CopyingChat({ id: 'f', messages: [], transport: replyTransport(2000) })),
   });
 
   // 3. Stopping after the user leaves: from the request's abort to the
@@ -227,8 +322,9 @@ it('measures nitrolus against the AI SDK path', async () => {
   const rows = metrics.map((m) => ({
     metric: m.name,
     nitrolus: `${m.nitrolus.toFixed(m.nitrolus < 10 ? 2 : 0)} ${m.unit}`,
-    'AI SDK path': m.aiSdk === undefined ? '—' : `${m.aiSdk.toFixed(m.aiSdk < 10 ? 2 : 0)} ${m.unit}`,
-    faster: m.aiSdk === undefined ? '' : `${(m.aiSdk / Math.max(m.nitrolus, 1e-9)).toFixed(1)}×`,
+    'default engine': m.nitrolusDefault === undefined ? '' : `${m.nitrolusDefault.toFixed(m.nitrolusDefault < 10 ? 2 : 0)} ${m.unit}`,
+    'AI SDK': m.aiSdk === undefined ? '—' : `${m.aiSdk.toFixed(m.aiSdk < 10 ? 2 : 0)} ${m.unit}`,
+    'AI SDK / nitrolus': m.aiSdk === undefined ? '' : `${(m.aiSdk / Math.max(m.nitrolus, 1e-9)).toFixed(1)}×`,
   }));
   console.table(rows);
   const results = { at: new Date().toISOString(), node: process.version, platform: `${process.platform}-${process.arch}`, metrics };

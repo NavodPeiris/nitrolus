@@ -170,16 +170,20 @@ p { margin: 0; max-width: 64ch; }
 .pain { background: var(--today-soft); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
 .pain .num { font: 700 clamp(26px, 2.6vw, 38px)/1 var(--display); color: var(--today); letter-spacing: -0.02em; }
 
-/* Relay */
-.relay { display: flex; flex-direction: column; gap: 22px; }
-.lane { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; align-items: center; }
-@media (max-width: 640px) { .lane { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
-.track { display: flex; align-items: center; gap: 0; min-width: 0; }
-.track.hops { flex-wrap: wrap; gap: 6px; }
-.track.hops i { width: clamp(10px, 1.6vw, 18px); aspect-ratio: 1; border-radius: 50%; background: var(--today); }
-.track.one .line { flex: 1; height: 4px; border-radius: 2px; background: var(--nitro); }
-.track.one .dot { width: clamp(14px, 2vw, 22px); aspect-ratio: 1; border-radius: 50%; background: var(--nitro); flex: none; }
-.track.one .end { width: 0; height: 0; border-left: 12px solid var(--nitro); border-top: 8px solid transparent; border-bottom: 8px solid transparent; flex: none; }
+/* Measured gains */
+.gains { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 980px) { .gains { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .gains { grid-template-columns: minmax(0, 1fr); } }
+.gain { background: var(--nitro-soft); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+.gain .num { font: 700 clamp(26px, 2.6vw, 38px)/1 var(--display); color: var(--nitro); letter-spacing: -0.02em; }
+.gain p { font-size: 0.92rem; }
+.loc { display: flex; flex-direction: column; gap: 10px; }
+.loc-row { display: grid; grid-template-columns: 130px minmax(0, 1fr) 5ch; gap: 12px; align-items: center; font-size: 0.92rem; }
+.loc-row b:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.loc-track { height: 22px; background: var(--surface); border-radius: 6px; overflow: hidden; }
+.loc-track span { display: block; height: 100%; background: var(--today); border-radius: 6px; }
+.loc-row.nitro .loc-track span { background: var(--nitro); }
+.loc-row.nitro b { color: var(--nitro); }
 
 /* Architecture */
 .arch {
@@ -409,7 +413,7 @@ td.n { color: var(--nitro); font-weight: 700; font-variant-numeric: tabular-nums
       <div style="display:flex;flex-direction:column;gap:22px">
         <span class="eyebrow">A new open-source AI SDK</span>
         <h1>Nitrolus</h1>
-        <p class="lead">The easiest way to build an AI assistant into your product. One kit wires the server, the screen and everything between.</p>
+        <p class="lead">Build an AI assistant into your product with about a fifth of the code. One kit wires the server, the screen and everything between.</p>
         <span class="chip nitro">MIT licensed · builds on the Vercel AI SDK</span>
       </div>
       <div class="chat" aria-label="Example conversation with a travel assistant">
@@ -485,43 +489,44 @@ td.n { color: var(--nitro); font-weight: 700; font-variant-numeric: tabular-nums
       <div class="pain"><p>Keeping secrets, like test answers, out of the browser</p></div>
       <div class="pain"><p>Refreshing the app's own data after the assistant changes it</p></div>
     </div>
-    <p class="small">In a real app we studied, this wiring came to about 1,900 lines on the server alone, before tests.</p>
+    <p class="small">The next slide shows what this costs in code, on the same app built five times.</p>
   </div>
 </section>
 
-<!-- 5. The problem: speed -->
-<section class="slide" id="slide-5" aria-label="The problem: speed" tabindex="-1" hidden>
+<!-- 5. The main gain: less code -->
+<section class="slide" id="slide-5" aria-label="The gain: less code" tabindex="-1" hidden>
   <div class="inner">
-    <span class="eyebrow">The problem, part 2</span>
-    <h2>And the most popular kit slows down as apps grow</h2>
-    <p class="sub">Most teams build on the same popular kit, Vercel's AI SDK. We read its code and measured it.</p>
-    <div class="pains">
-      <div class="pain"><span class="num">2.8 s</span><p>of screen work for one long answer that follows a large tool result. The whole message is copied again for every word.</p></div>
-      <div class="pain"><span class="num">0.6 s</span><p>of server work while the AI fills in a 1,600-field form. Everything written so far is read again for every piece.</p></div>
-      <div class="pain"><span class="num">Keeps going</span><p>after the user leaves, unless the team wires the stop itself. Close the tab and the AI can keep working, and you keep paying.</p></div>
-      <div class="pain"><span class="num">All of it</span><p>By default the whole conversation, attachments included, is sent again with every new message.</p></div>
+    <span class="eyebrow">The main gain, measured</span>
+    <h2>The same assistant, in about a fifth of the code</h2>
+    <p class="sub">We wrote one spec, a SQL tutor with 21 tools, and built it with Nitrolus and with four other kits. Lines of code each app had to write itself:</p>
+    <div class="loc" role="img" aria-label="Lines of code: Nitrolus 610, TanStack AI 3,095, CopilotKit 3,107, Mastra 3,114, Vercel AI SDK 3,406">
+      <div class="loc-row nitro"><b>Nitrolus</b><div class="loc-track"><span style="width:17.9%"></span></div><b>610</b></div>
+      <div class="loc-row"><span>TanStack AI</span><div class="loc-track"><span style="width:90.9%"></span></div><b>3,095</b></div>
+      <div class="loc-row"><span>CopilotKit</span><div class="loc-track"><span style="width:91.2%"></span></div><b>3,107</b></div>
+      <div class="loc-row"><span>Mastra</span><div class="loc-track"><span style="width:91.4%"></span></div><b>3,114</b></div>
+      <div class="loc-row"><span>Vercel AI SDK</span><div class="loc-track"><span style="width:100%"></span></div><b>3,406</b></div>
     </div>
-    <p class="small">Measured in November 2026 with <span class="mono">pnpm bench</span> in the Nitrolus repo, on one Windows desktop with a stand-in model. The screen figure uses a copy of the way the AI SDK's React state copies each message. Phones are several times slower.</p>
+    <p>Two thirds or more of each rebuild is chat screens: the message list, question cards, the message box, the phone sheet. With Nitrolus those come in the box, so the app keeps its tools, its prompt and its page.</p>
+    <p class="small">Counted with one script in November 2026: no blank lines, comments, shared files or generated code. We wrote all five ourselves, and the rebuilds could copy the look and stylesheet of the Nitrolus one. Lines of code stand in for effort; they don't measure it. Code and method: <span class="mono">examples/tutor/COMPARISON.md</span>.</p>
   </div>
 </section>
 
-<!-- 6. One trip -->
-<section class="slide" id="slide-6" aria-label="Nitrolus in one picture" tabindex="-1" hidden>
+<!-- 6. The other gains, and what doesn't change -->
+<section class="slide" id="slide-6" aria-label="The other gains, and the limits" tabindex="-1" hidden>
   <div class="inner">
-    <span class="eyebrow">The idea</span>
-    <h2>Today every word passes through layers of hand-offs. In Nitrolus's own engine it makes one trip.</h2>
-    <div class="relay" aria-label="Diagram: many hand-offs today against one trip in Nitrolus">
-      <div class="lane">
-        <span class="chip today">Today's kit</span>
-        <div class="track hops" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      </div>
-      <div class="lane">
-        <span class="chip nitro">Nitrolus</span>
-        <div class="track one" aria-hidden="true"><span class="dot"></span><span class="line"></span><span class="end"></span></div>
-      </div>
+    <span class="eyebrow">The other gains, measured</span>
+    <h2>Lighter on the server and the network</h2>
+    <div class="gains">
+      <div class="gain"><span class="num">100×</span><p>less server work when the AI writes something very big, like a 110 KB form: 0.012 s instead of 1.2 s, with both saving the chat. <b>Single-pass engine.</b></p></div>
+      <div class="gain"><span class="num">4×</span><p>less server work per word: about 4 millionths of a second instead of 15. It matters with many people chatting at once. <b>Single-pass engine.</b></p></div>
+      <div class="gain"><span class="num">0.1 KB</span><p>sent with the 20th message instead of 20 KB. Only the new message travels, not the whole conversation.</p></div>
+      <div class="gain"><span class="num">1 copy</span><p>of a finished card while 2,000 more words arrive, instead of 2,003. A card can skip redrawing without extra work from the team.</p></div>
     </div>
-    <p>Each hand-off is tiny. With thousands of people chatting at once, they add up: the AI SDK's loop spent about 16 millionths of a second of server work per word, Nitrolus's single-pass engine about 4.</p>
-    <p class="note">Nitrolus is a complete kit, from the AI model all the way to the screen, and it adds abilities the old kit doesn't have. Its screen side avoids the slow paths out of the box. Its faster server engine is one setting (<span class="mono">engine: 'single-pass'</span>); the AI SDK's loop is still the default while it earns trust.</p>
+    <div class="callout">
+      <b>What Nitrolus doesn't make faster</b>
+      <span>The AI provider takes most of the waiting time, and no kit changes that. Keeping messages up to date on the screen costs about the same as with the AI SDK. The example's page download is a little bigger: 174 KB against 148 KB. And the first two gains need one setting, <span class="mono">engine: 'single-pass'</span>; the default engine runs the AI SDK's own loop and costs about the same as it.</span>
+    </div>
+    <p class="small">Measured in December 2026 with <span class="mono">pnpm bench</span> on one Windows desktop, with a stand-in model, against AI SDK 7.0.162.</p>
   </div>
 </section>
 
@@ -538,7 +543,7 @@ td.n { color: var(--nitro); font-weight: 700; font-variant-numeric: tabular-nums
       <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></div>
       <div class="zone">
         <span class="zone-label">In the browser</span>
-        <div class="box nitro grow"><h3>Nitrolus Screen Kit</h3><p>Keeps the screen in step with the server and redraws only what changed. Comes with a ready-made chat panel, or use your own screens. Vue and Svelte apps mount the panel.</p></div>
+        <div class="box nitro grow"><h3>Nitrolus Screen Kit</h3><p>Keeps the screen in step with the server and leaves finished parts alone. Comes with a ready-made chat panel, or use your own screens. Vue and Svelte apps mount the panel.</p></div>
       </div>
       <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18M17 5l4 4-4 4M21 15H3M7 11l-4 4 4 4"/></svg></div>
       <div class="zone">
@@ -583,7 +588,7 @@ td.n { color: var(--nitro); font-weight: 700; font-variant-numeric: tabular-nums
       <div class="feat swap"><h3>Saving conversations</h3><p><b class="today-t">Today:</b> size limits, merging saves from two tabs, keeping half-finished replies.</p><p><b class="nitro-t">Nitrolus:</b> pick a storage adapter (Postgres, Redis, or memory) and set the limits.</p></div>
       <div class="feat swap"><h3>Secret results</h3><p><b class="today-t">Today:</b> custom endpoints so answers like test keys never reach the browser.</p><p><b class="nitro-t">Nitrolus:</b> mark the field as sealed.</p></div>
     </div>
-    <p class="small">Product rules like plan allowances and prompts stay yours, as settings. On the real app we are moving over, 28% of its AI code is gone so far (44,599 to 32,056 lines), short of the 60% we aimed for; see the plan.</p>
+    <p class="small">Product rules like plan allowances and prompts stay yours, as settings. A trial on a real app is on the plan slide.</p>
   </div>
 </section>
 
@@ -603,7 +608,7 @@ td.n { color: var(--nitro); font-weight: 700; font-variant-numeric: tabular-nums
           <li>Remember which data to refresh when it finishes.</li>
           <li>Hope the copies stay in sync. In real apps, they drift.</li>
         </ol>
-        <p class="verdict today-t">11 to 12 files in 2 projects, and nothing checks them.</p>
+        <p class="verdict today-t">11 to 12 files in 2 projects in a real app we studied, and nothing checks them.</p>
       </div>
       <div class="side nitro">
         <span class="chip nitro">With Nitrolus</span>
@@ -810,17 +815,17 @@ toolRenderers&lt;ToolTypes&gt;({
       <div class="side nitro">
         <span class="chip nitro">With Nitrolus</span>
         <ol class="steps">
-          <li>Open the recording of that exact conversation, from the inspector or the command line.</li>
-          <li>Replay it for free, or rewind to the step that went wrong and try a fix from there (in code, for now).</li>
+          <li>Open the recording of that exact conversation in the inspector.</li>
+          <li>Watch it again as the user saw it, with the time each step took. To try a fix from the step that went wrong, rewind in code.</li>
           <li>Run the fix against last week's real conversations before releasing it.</li>
           <li>Keep the conversation as a permanent check on every future release.</li>
         </ol>
-        <p class="verdict nitro-t">Every bug found becomes a test that never goes away.</p>
+        <p class="verdict nitro-t">A bug you've seen once can be checked before every release.</p>
       </div>
     </div>
     <div class="callout">
-      <b>A real example from our research.</b>
-      <span>A search quietly returned nothing, so the assistant made up an answer instead of using its tool. With the Recorder, that conversation becomes a check every future release has to pass.</span>
+      <b>For example:</b>
+      <span>a search quietly returns nothing, so the assistant makes up an answer instead of using its tool. Kept as a check, that conversation shows whether a new prompt or model still does it.</span>
     </div>
   </div>
 </section>
@@ -842,10 +847,10 @@ toolRenderers&lt;ToolTypes&gt;({
     </div>
     <div class="feats">
       <div class="feat"><span class="for">Testing</span><h3>Tests that cost nothing</h3><p>Recorded AI replies stand in for the real model, so tests are instant, free and give the same result every time.</p></div>
-      <div class="feat"><span class="for">Testing</span><h3>Speed budgets</h3><p>The hot paths are timed against a baseline. In the release pipeline, a change that makes one more than 5% slower is stopped.</p></div>
+      <div class="feat"><span class="for">Debugging</span><h3>Replay in a chat window</h3><p>Play a recorded conversation again beside its timeline, from half speed to 8 times. The AI and the tools don't run again, so it costs nothing.</p></div>
       <div class="feat"><span class="for">Teamwork</span><h3>Build the screen first</h3><p>Test data generated from the contract lets the screen team build a skill's card before its server code exists.</p></div>
     </div>
-    <p class="small">Timings, costs and cache use also flow into the monitoring tools teams already use, through the OpenTelemetry standard. When it's switched off, it costs nothing.</p>
+    <p class="small">Timings and token use can also go to the monitoring tools teams already use, through the OpenTelemetry standard.</p>
   </div>
 </section>
 
@@ -855,7 +860,7 @@ toolRenderers&lt;ToolTypes&gt;({
     <span class="eyebrow">Core features · 1 of 3</span>
     <h2>Fast and dependable</h2>
     <div class="feats">
-      <div class="feat"><span class="for">For users</span><h3>Never freezes</h3><p>Only the parts that change are copied and redrawn: 5 ms of screen work for the long answer that took 2.8 s.</p></div>
+      <div class="feat"><span class="for">For users</span><h3>Finished cards stay put</h3><p>While an answer is still arriving, the parts already on screen don't change, so a card can skip redrawing.</p></div>
       <div class="feat"><span class="for">For users</span><h3>Gets a head start</h3><p>Safe lookups, like a product search, begin before the AI has finished asking for them.</p></div>
       <div class="feat"><span class="for">For your budget</span><h3>Stops when you leave</h3><p>Closing the tab stops the AI and its tools within a fraction of a second.</p></div>
       <div class="feat"><span class="for">For uptime</span><h3>Backup providers</h3><p>If one AI provider is slow or down, another takes over, even in the middle of an answer.</p></div>
@@ -873,10 +878,10 @@ toolRenderers&lt;ToolTypes&gt;({
     <div class="feats">
       <div class="feat"><span class="for">For your budget</span><h3>Catches mistakes early</h3><p>If the AI starts filling in a tool wrongly, it's stopped at the first wrong value and asked again, so you don't pay for the rest.</p></div>
       <div class="feat"><span class="for">For your budget</span><h3>Smaller bills</h3><p>Requests are arranged so providers can reuse text they've already read. Re-read text costs a fraction of the normal price.</p></div>
-      <div class="feat"><span class="for">For your budget</span><h3>Big results stay out of the way</h3><p>A 5,000-row report is stored once. The AI gets a summary and looks up only the rows it needs.</p></div>
+      <div class="feat"><span class="for">For your budget</span><h3>Big results stay out of the way</h3><p>A 5,000-row report is stored once. The AI gets a summary and looks up the rows it needs: 63 to 99% less to read on our samples of search results, tables and logs.</p></div>
       <div class="feat"><span class="for">For safety</span><h3>Sealed secrets</h3><p>Card numbers, internal prices and test answers never reach the AI or the browser. The AI holds a sealed ticket that only your server can open.</p></div>
       <div class="feat"><span class="for">For safety</span><h3>Risky content flagged</h3><p>Text from uploads or web pages is marked, and actions based on it need a person's OK.</p></div>
-      <div class="feat"><span class="for">For developers</span><h3>Quality checks on every change</h3><p>Kept conversations are re-run with their checks before each release. If one that passed now fails, or the pass rate drops, the release is stopped.</p></div>
+      <div class="feat"><span class="for">For developers</span><h3>Quality checks on every change</h3><p>Kept conversations can be re-run with their checks before each release. If one that passed now fails, or the pass rate drops, the check fails.</p></div>
     </div>
   </div>
 </section>
@@ -901,23 +906,23 @@ toolRenderers&lt;ToolTypes&gt;({
 <section class="slide" id="slide-19" aria-label="Against today's kit" tabindex="-1" hidden>
   <div class="inner">
     <span class="eyebrow">Comparison</span>
-    <h2>Against today's kit, side by side</h2>
+    <h2>Against the AI SDK, wins and losses</h2>
     <div class="tbl-wrap">
       <table>
-        <thead><tr><th>What we compared</th><th>Today's kit</th><th>Nitrolus (measured)</th></tr></thead>
+        <thead><tr><th>What we measured</th><th>AI SDK</th><th>Nitrolus</th><th>Result</th></tr></thead>
         <tbody>
-          <tr><td>Screen work for one long answer after a 300 KB tool result</td><td class="t">2.8 s</td><td class="n">0.005 s</td></tr>
-          <tr><td>Screen work while the AI fills in a 400-field form</td><td class="t">0.44 s</td><td class="n">0.05 s</td></tr>
-          <tr><td>Server work while the AI fills in a 1,600-field form</td><td class="t">0.62 s</td><td class="n">0.017 s</td></tr>
-          <tr><td>Stopping the model after the user leaves</td><td class="t">only if the team wires it</td><td class="n">0.00004 s</td></tr>
-          <tr><td>Delay added before text appears</td><td class="t">some, if the app turns on its line-by-line smoothing</td><td class="n">none</td></tr>
-          <tr><td>Server work per word (millionths of a second)</td><td class="t">16</td><td class="n">3.7</td></tr>
-          <tr><td>Data sent with the 20th message</td><td class="t">20 KB: the whole conversation</td><td class="n">0.1 KB: only the new message</td></tr>
-          <tr><td>Files changed to add a skill</td><td class="t">11 to 12, across 2 projects (in a real app we studied)</td><td class="n">1, plus a card file if it shows one (not yet measured on a real app)</td></tr>
+          <tr><td>Code written for the same tutor app</td><td class="t">3,406 lines</td><td class="n">610 lines</td><td>5.6 times less</td></tr>
+          <tr><td>Server work while the AI fills in a 1,600-field form</td><td class="t">1.2 s</td><td class="n">0.012 s</td><td>100 times less *</td></tr>
+          <tr><td>Server work per word (millionths of a second)</td><td class="t">15</td><td class="n">4</td><td>4 times less *</td></tr>
+          <tr><td>Data sent with the 20th message, by default</td><td class="t">20 KB</td><td class="n">0.1 KB</td><td>Only the new message</td></tr>
+          <tr><td>Copies of a finished card while 2,000 words arrive</td><td class="t">2,003</td><td class="n">1</td><td>Cards can skip redrawing</td></tr>
+          <tr><td>Stopping the AI when the user leaves</td><td class="t">if the team wires it</td><td class="n">built in</td><td>No paying for unseen words</td></tr>
+          <tr><td>Screen work for one long answer</td><td>0.004 s</td><td>0.006 s</td><td>No real difference</td></tr>
+          <tr><td>Page download for the tutor app</td><td>148 KB</td><td>174 KB</td><td>Nitrolus is bigger</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="small">One run of <span class="mono">pnpm bench</span> in the Nitrolus repo (November 2026, Windows desktop, Node 26, stand-in model), which anyone can re-run. Server figures for Nitrolus are its single-pass engine, which isn't the default yet. The screen figures for today's kit use a copy of the way its React state copies each message.</p>
+    <p class="small">* With the single-pass engine. The default engine runs the AI SDK's loop and costs about the same as it: 1.2 s and 17. Both sides save the conversation; if the AI SDK doesn't, the form takes it about 0.03 s. Speed: <span class="mono">pnpm bench</span>, December 2026, Windows desktop, Node 26, stand-in model. Code: November 2026.</p>
   </div>
 </section>
 
@@ -928,7 +933,7 @@ toolRenderers&lt;ToolTypes&gt;({
     <h2>Chat kits cover the window. Agent kits cover the server. Nitrolus wires the two together.</h2>
     <div class="others">
       <div class="kits">
-        <div class="kit"><b>Vercel AI SDK</b><span>The easiest way to start, with the widest choice of AI providers. Slows down as conversations and skills grow.</span></div>
+        <div class="kit"><b>Vercel AI SDK</b><span>The easiest way to start, with the widest choice of AI providers. The chat screens and the wiring are yours to build.</span></div>
         <div class="kit"><b>Mastra</b><span>Agents that hand work to helper agents, and long-term memory.</span></div>
         <div class="kit"><b>OpenAI Agents SDK</b><span>Safety checks around tools, and handing a chat over to a specialist agent.</span></div>
         <div class="kit"><b>LangGraph</b><span>Step-by-step workflows that can pause for a person and rewind.</span></div>
@@ -941,9 +946,9 @@ toolRenderers&lt;ToolTypes&gt;({
           <li><b>One rulebook</b> shared by server and screen, so the two can't drift apart.</li>
           <li><b>A recorder built in,</b> so replay, rewind and quality checks need no extra service.</li>
           <li><b>Safety built into the data,</b> with sealed secrets and flagged content.</li>
-          <li><b>Fast, and measured</b> with a benchmark anyone can re-run.</li>
+          <li><b>Measured claims,</b> with a benchmark and five example apps anyone can check.</li>
         </ol>
-        <p class="small">We studied all of these kits and borrowed their best ideas. Nitrolus ships its own chat panel (its card props follow assistant-ui's names where they overlap), and it builds on the AI SDK, so a team can switch one piece at a time. A tutor app rebuilt with Mastra, CopilotKit, the AI SDK and TanStack AI took 5.5 to 6 times the code.</p>
+        <p class="small">We studied all of these kits and borrowed their best ideas. Nitrolus ships its own chat panel (its card props follow assistant-ui's names where they overlap), and it builds on the AI SDK, so a team can switch one piece at a time. A tutor app rebuilt with Mastra, CopilotKit, the AI SDK and TanStack AI took 5.1 to 5.6 times the code.</p>
       </div>
     </div>
   </div>
@@ -971,11 +976,11 @@ toolRenderers&lt;ToolTypes&gt;({
 <section class="slide" id="slide-22" aria-label="The plan" tabindex="-1" hidden>
   <div class="inner">
     <span class="eyebrow">The plan</span>
-    <h2>Most of the kit is built. Proving it on a real assistant is under way.</h2>
+    <h2>Most of the kit is built. No real app runs on it yet.</h2>
     <ol class="phases">
-      <li class="phase first"><span class="pn">0</span><h3>Prove it</h3><p>Move a real assistant onto Nitrolus. So far 28% of its AI code is gone with nothing changed for users; the 60% bar needs product decisions and moving its chat loop itself.</p><span class="effort">Status: in progress</span></li>
+      <li class="phase first"><span class="pn">0</span><h3>Prove it</h3><p>A trial on a real app cut its AI code by 28% (44,599 to 32,056 lines), while Nitrolus grew by about 6,600. It isn't released, its screens haven't been compared by eye, and its chat loop hasn't moved. The 60% we aimed for isn't in reach without product changes.</p><span class="effort">Status: trial, not released</span></li>
       <li class="phase"><span class="pn">1</span><h3>Core kit</h3><p>Page context, skills described once, ask-the-user steps, saved conversations, usage limits and a ready-made chat panel.</p><span class="effort">Status: built</span></li>
-      <li class="phase"><span class="pn">2</span><h3>Safety and testing</h3><p>Sealed secrets, uploads, flagged content, the Recorder, previews of every state, and quality checks that stop a release.</p><span class="effort">Status: built</span></li>
+      <li class="phase"><span class="pn">2</span><h3>Safety and testing</h3><p>Sealed secrets, uploads, flagged content, the Recorder, replay in the inspector, previews of every state, and quality checks for releases.</p><span class="effort">Status: built</span></li>
       <li class="phase"><span class="pn">3</span><h3>Open-source launch</h3><p>Docs built around one example: a tutor inside a learning app. The example and its comparison with four other kits exist; the launch hasn't happened.</p><span class="effort">Status: next</span></li>
       <li class="phase"><span class="pn">4</span><h3>Depth</h3><p>Built: backup providers, watching together across servers, components the AI can use, helper agents. Still to come: native Vue and Svelte cards, Python, more screens.</p><span class="effort">Status: ongoing</span></li>
     </ol>
@@ -988,13 +993,13 @@ toolRenderers&lt;ToolTypes&gt;({
     <span class="eyebrow">In short</span>
     <h2>Nitrolus in three lines</h2>
     <ul class="three">
-      <li><div>Build an assistant into your product in days. <span>Page context, skills, ask-the-user steps, limits and storage come already wired.</span></div></li>
-      <li><div>Describe each skill once. <span>Server and screen stay in step, and mismatches can't ship.</span></div></li>
-      <li><div>Fast and safe, and measured. <span>No frozen screens, no work for people who left, and secrets kept sealed.</span></div></li>
+      <li><div>About a fifth of the code. <span>610 lines against 3,095 to 3,406 for the same tutor. Chat screens, page context, ask-the-user steps, limits and storage come wired.</span></div></li>
+      <li><div>Describe each skill once. <span>Server and screen share it, and a check finds mismatches before release.</span></div></li>
+      <li><div>Less server work, with the single-pass engine. <span>4 times less per word, and 100 times less when the AI writes something very big.</span></div></li>
     </ul>
     <div class="callout">
-      <b>Next step: finish Phase 0.</b>
-      <span>Move the real assistant's chat loop onto Nitrolus, and publish how much code disappears.</span>
+      <b>Next step: prove it with real users.</b>
+      <span>Release the trial app on Nitrolus, move its chat loop over, and publish what changed, good and bad.</span>
     </div>
   </div>
 </section>

@@ -154,8 +154,8 @@ turn only) and the turn's `toolChoice`.
 **A runnable example** is in [`examples/tutor/nitrolus`](examples/tutor/nitrolus): a lesson
 page with a SQL tutor beside it (21 tools, real queries, code walkthroughs),
 offline with a demo model or live through OpenRouter. The same app is rebuilt
-with Mastra, CopilotKit, the AI SDK and TanStack AI next to it: each took 5.5 to
-6 times the code ([`examples/tutor/COMPARISON.md`](examples/tutor/COMPARISON.md)).
+with Mastra, CopilotKit, the AI SDK and TanStack AI next to it: each took 5.1 to
+5.6 times the code ([`examples/tutor/COMPARISON.md`](examples/tutor/COMPARISON.md)).
 
 **`AssistantInspector`** is a developer panel for one assistant: its state,
 each message's parts, every request with its body and status, and what the
@@ -856,11 +856,12 @@ Calls waiting for approval show `Approval` (`ToolApproval` from `nitrolus/ui`); 
 - **Built-in UIs:** the built-in components are React. Any app gets the whole panel with `mountAssistant(element, { options, panel })` from `nitrolus/ui/mount`; Vue has it as `<NitrolusAssistant :options :panel />` (with `send` exposed) and Svelte as `<div use:assistant={props} />`. React runs inside and loads only when it mounts.
 
 **Long threads:** `SharedChat` (from `nitrolus/client`) and `useSharedChat` keep
-the chat in a store that copies only the parts that changed. The AI SDK's
-React state deep-clones the message on every chunk. Streaming 2,000 deltas
-after a 300 KB tool output took 2,836 ms that way, and 5 ms here (`pnpm
-bench`, one run, Node). Unchanged parts keep their identity, so memoized
-part components don't re-render.
+the chat in a store that copies only the parts that changed. Unchanged parts
+keep their identity, so memoized part components don't re-render. The AI SDK's
+React state gives every part a new object on every chunk: while 2,000 words
+streamed after a finished tool call, that call's part got 2,003 new objects
+there and 1 here (`pnpm bench`). The copying itself takes about the same time
+in both.
 
 ## Chat UI and theming (`nitrolus/ui`)
 
@@ -1068,22 +1069,27 @@ models only.
 ### Speed checks
 
 `pnpm bench` measures the numbers behind the comparison with the AI SDK, in
-one process, against the AI SDK path. `pnpm bench:check` fails when a metric
-is more than 5% slower than `bench/baseline.json` (make it on the machine
-that checks, with `NITROLUS_BENCH_UPDATE=1 pnpm bench`). The client figures
-for the AI SDK path use a stand-in that copies the message on every update
-the way `@ai-sdk/react`'s state does; the server figures run the AI SDK's own
-`streamText`, against nitrolus's single-pass engine. One run on a Windows
-desktop, Node 26:
+one process. `pnpm bench:check` fails when a metric is more than 5% slower
+than `bench/baseline.json` (make it on the machine that checks, with
+`NITROLUS_BENCH_UPDATE=1 pnpm bench`). The server figures run the AI SDK's own
+`streamText`, saving the conversation the way its docs do, since `createChat`
+saves it too. The client figures copy how `@ai-sdk/react` 4.0.166 keeps its
+messages. Rounded from several runs on a Windows desktop, Node 26, with a
+stand-in model:
 
-| | nitrolus | AI SDK path |
-| --- | ---: | ---: |
-| Server work per streamed word | 3.7 µs | 15.9 µs |
-| Client work for one long answer after a 300 KB tool result | 5 ms | 2,836 ms |
-| Client work while a 400-field form fills in | 47 ms | 437 ms |
-| Stopping the model after the user leaves | 0.04 ms | |
-| Data sent with the 20th message | 0.1 KB | 20 KB |
-| Server work while a 1,600-field tool input streams (`bench/engine.bench-test.ts`) | 17 ms | 617 ms |
+| | AI SDK | nitrolus, single-pass engine | nitrolus, default engine |
+| --- | ---: | ---: | ---: |
+| Server work per streamed word | 15 µs | 4 µs | 17 µs |
+| Server work while a 1,600-field tool input (110 KB) streams | 1,200 ms | 12 ms | 1,200 ms |
+| Data sent with the 20th message | 20 KB | 0.1 KB | 0.1 KB |
+| New copies of a finished card while 2,000 words stream | 2,003 | 1 | 1 |
+| Client work for one long answer after a 300 KB tool result | 4 ms | 6 ms | 6 ms |
+| Client work while a 400-field form fills in | 83 ms | 85 ms | 85 ms |
+
+The server gains need `engine: 'single-pass'`. The default engine runs the AI
+SDK's loop, so it costs about the same. Without saving, the AI SDK's 1,600-field
+figure is about 28 ms (`NITROLUS_BENCH_NO_SAVE=1 pnpm bench`): the time goes on
+rebuilding the message on the server for `onEnd`.
 
 ## Development
 

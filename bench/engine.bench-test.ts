@@ -20,9 +20,9 @@ const model = () => {
             c.enqueue({ type: 'stream-start', warnings: [] } as never);
             if (first) {
               c.enqueue({ type: 'tool-input-start', id: 'f', toolName: 'fill' } as never);
-              let json = '{"fields":[';
+              let json = '';
               for (let i = 0; i < FIELDS; i++) {
-                const piece = `${i ? ',' : ''}{"name":"field${i}","value":"${'v'.repeat(40)}"}`;
+                const piece = `${i ? ',' : '{"fields":['}{"name":"field${i}","value":"${'v'.repeat(40)}"}`;
                 json += piece;
                 c.enqueue({ type: 'tool-input-delta', id: 'f', delta: piece } as never);
               }

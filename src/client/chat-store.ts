@@ -30,10 +30,9 @@ const sameMark = (a: Mark, b: Mark) => a.length === b.length && a.every((value, 
 
 /**
  * Chat state with structural sharing: each streamed update copies only the
- * parts that changed, not the whole message. The AI SDK's React state deep
- * clones the message on every chunk, so a reply after a 300 KB tool output
- * spends seconds cloning; here an update costs O(parts), and unchanged parts
- * keep their identity, so memoized part components don't re-render.
+ * parts that changed. The AI SDK's React state gives every part a new object
+ * on every chunk; here unchanged parts keep their identity, so memoized part
+ * components don't re-render.
  */
 export class SharedChatState<UI_MESSAGE extends UIMessage> implements ChatState<UI_MESSAGE> {
   status: ChatStatus = 'ready';
