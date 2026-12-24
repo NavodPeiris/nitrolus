@@ -542,6 +542,8 @@ const { tools } = artifactTools({
   - Each diagnostic has a log-safe `rule` and a `message` for the model.
 - **What `prepareArtifact` injects:**
   - Libraries first (e.g. a chart library), then the theme layer: variables, base type and zero-specificity components (`<prefix>-card`, `-btn`, `-table`, `-callout`, `-stat`, `-field`...), and `window.Artifact.color()` / `onThemeChange()`. Chart.js, when present, follows the theme.
+  - One page background, `--<prefix>-page`: the page color with a faint grid. A page's own background covers it.
+  - In-page links (`#id`) that scroll and move focus, since following one in a sandboxed frame would navigate it away.
   - A readability guard that switches theme when text is unreadable.
   - A content security policy before them that allows only the page's scripts, by hash of their normalized text.
 - **Storage:**
@@ -560,7 +562,9 @@ const { tools } = artifactTools({
   - When repairs run out, one fresh, simpler pass is told the problems (`recovery`).
   - Repair prompts drop the conversation and page data.
   - `reasoningOff` resends an attempt once without reasoning when reasoning ate the whole output budget. `needsReasoning` (default `needsCalculation`, a word-list heuristic) keeps reasoning for requests that need it.
-  - `onRun` reports calls, tokens (cached input included) and cost per request.
+  - A repair that comes back with the same problems ends its pass, so the recovery gets the calls that are left.
+  - `onRun` reports calls, tokens (cached input included), cost, `firstPass`, `shell`, `sceneRepairs` and `repeats` per request.
+- **Learning roadmaps:** add `roadmapTemplate` to `templates` (or `createRoadmapTemplate({ prefix })` for another runtime prefix) for ordered phases, up to three parallel tracks and a final project. `references` on `generateArtifact` (or the tools' `generation`) looks up your own resources for its topics and shows them on their milestone, keyed `phase.step` by index or `project`. They are stored apart from the model's data, and a failed lookup saves the page without them.
 - **One visual per question:** `createVisualTurnGuard()` in the tool context lets the first of a code walkthrough or a visual explainer claim the turn. The other comes back as `{ success: false, skipped: 'duplicate-visual' }`, counts as neither a success nor a failure, and `artifactCard` renders nothing for it.
 
 #### Scene kit: animated explainers
@@ -586,7 +590,15 @@ artifactRuntime({ kit: { packs: [dataPack({ datasets: mine })], global: 'Kit', t
   - The runtime goes in only for pages that use it, after the theme layer. Three.js goes in only for 3D scenes, and a 3D page leaves out libraries whose declared `global` it doesn't read, to stay under 1 MiB.
   - The runtime version records it (`…/kit@1/three@0.186.1/<prefix>-html-v1`).
   - Pages without the kit are prepared byte for byte as before.
-- **Prompt:** generation adds `kitInstructions(names, { packs })` for new pages and explainer revisions. Drawing rules are added only when the request or a draft draws (`needsDrawing`, `drawsCustom`). Explorer rules (a what-if: one result under a "try it" control, data pack only) are added only for a what-if request or a revision of an explorer (`needsExplorer`). A test keeps the prompt in step with the compiler.
+- **What the user asked for:** with a kit, `artifactTools` reads the user's latest message (`artifactIntent`, English phrase rules) before the chat model's paraphrase: a named format ("as a film"), a conversion, "keep it as a film", a tool to operate, or a learning path.
+  - Explainers must then use the kit, in the format asked for; a standalone page or another format is sent back.
+  - With a component `format` configured, every `html` page is an explainer.
+  - Pass your own `intent` for other languages or topics, or `false` to leave the choice to the model. With `generateArtifact`, set `explainer`, `requestedFormat` and `keepFormat` yourself.
+- **Fewer tokens:**
+  - A snapshot or compare comes back as its scene script alone, and the server writes the page (`kitPage`).
+  - Problems in the script alone are repaired against the script, not the page. The first such repair uses `reasoningOff` when you pass it, except where `needsReasoning`.
+  - A bare script in answer to a revision replaces only that page's script.
+- **Prompt:** generation adds `kitInstructions(names, { packs })` for new pages and explainer revisions, and for a custom page only when the user asks for an explainer or the model writes one anyway. Drawing rules are added only when the request or a draft draws (`needsDrawing`, `drawsCustom`). Explorer rules (a what-if: one result under a "try it" control, data pack only) are added only for a what-if request or a revision of an explorer (`needsExplorer`). A test keeps the prompt in step with the compiler.
 - **Viewer timeline:** the page reports playback (`<namespace>:playback`, numbers only). `ArtifactViewer` shows the steps as a segmented timeline in its header, and the page then hides its own progress. Older viewers keep the in-page progress.
 - **Names:** `KitNames` (`global`, `prefix`, `namespace`, `themeGlobal`) follow the runtime, with the Nitrolus defaults `Kit`, `nl` (`--nl-*`, `#nl-scenes`), so an app that sets its own keeps them in its pages.
 - **Building:** after changing `src/artifacts/kit/{core,runtime,three}`, run `pnpm build:kit` and commit the generated JSON. A test fails while it is stale.

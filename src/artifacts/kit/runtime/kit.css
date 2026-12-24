@@ -245,13 +245,6 @@
   .nlk-status[data-state="running"] .nlk-status-dot{animation:none}
 }
 
-/* Atmosphere: a faint grid and a soft accent glow behind everything. */
-.nlk::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-  background:radial-gradient(60% 55% at 12% 0%,color-mix(in srgb,var(--nl-accent) 9%,transparent),transparent 70%),
-    linear-gradient(var(--nlk-grid) 1px,transparent 1px) 0 0/44px 44px,linear-gradient(90deg,var(--nlk-grid) 1px,transparent 1px) 0 0/44px 44px;
-  mask-image:radial-gradient(120% 90% at 50% 30%,black 40%,transparent 100%)}
-.nlk{--nlk-grid:color-mix(in srgb,var(--nl-text) 5%,transparent)}
-
 /* The current step, big. */
 .nlk-scene-head{display:flex;flex-direction:column;gap:6px;min-height:76px}
 .nlk-kicker{margin:0;font-family:var(--nl-mono);font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--nl-accent)}

@@ -602,14 +602,14 @@ describe("generation budget, deadline, retries and recovery", () => {
       onRun: (run) => runs.push(run),
     });
     expect(result).toMatchObject({ ok: false, failure: "invalid" });
-    // Three attempts, then a recovery pass cut short by the 5-call budget.
-    expect(prompts.map((p) => p.repair)).toEqual([false, true, true, false, true]);
+    // The same problems back end a pass early, so the recovery gets the calls.
+    expect(prompts.map((p) => p.repair)).toEqual([false, true, false, true]);
     expect(prompts[0].data).toMatchObject({ context: "system prompt" });
     expect(prompts[1].data).not.toHaveProperty("context");
     expect(Object.keys(prompts[1].data)).toEqual(["name", "request", "diagnostics", "instruction", "invalidHtml"]);
-    expect(prompts[3].data).toMatchObject({ recovery: { instruction: expect.stringContaining("simpler version") } });
-    expect(prompts[3].data).not.toHaveProperty("invalidHtml");
-    expect(runs).toEqual([expect.objectContaining({ outcome: "invalid", calls: 5, recovery: true, turnCalls: 5 })]);
+    expect(prompts[2].data).toMatchObject({ recovery: { instruction: expect.stringContaining("simpler version") } });
+    expect(prompts[2].data).not.toHaveProperty("invalidHtml");
+    expect(runs).toEqual([expect.objectContaining({ outcome: "invalid", calls: 4, recovery: true, turnCalls: 4, repeats: 2, firstPass: false })]);
   });
 
   it("shares a turn's budget, and starts no call past the turn's deadline", async () => {

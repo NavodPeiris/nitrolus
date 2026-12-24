@@ -19,6 +19,7 @@
  */
 import { DATASETS, datasetReference } from './core/datasets.js';
 import { DEFAULT_KIT_NAMES, scenesId, type KitNames } from './core/names.js';
+import { isExplainer } from './page.js';
 import { activeKit, packConfig, type KitPack, type KitPackConfig } from './core/packs.js';
 
 type Section =
@@ -46,7 +47,7 @@ navigation, reduced motion, theming and a phone layout, so write none of that yo
 - film (the default for explaining one idea or how something works: "explain compound interest", "how does a hash map work"): plays like a
   short video the learner just watches. Each scene is one visual, a short headline, one sentence, at most 1 to 3 lines of code.
 - walkthrough: the request asks to step through code or a process, or a step needs two visuals side by side.`,
-  shape: `Page shape (nothing else in <body> except optional extra <style> rules):
+  shape: `Page shape (in <body>; extra <style> rules allowed):
 <main id="stage">One sentence describing the explainer</main>
 <script type="application/json" id="nl-scenes">{ ...scene script... }</script>
 <script>Kit.present(document.getElementById('stage'));</script>`,
@@ -58,7 +59,7 @@ navigation, reduced motion, theming and a phone layout, so write none of that yo
   "rows": [[0, 1000], [1, 1050], ...] } plots the numbers you declare, one point per row in that order (at most 6 columns and 24 points,
   every cell its column's type: int, number, text or bool; x unique; two series only on the same scale).
 - Code: { "id", "type": "code", "language": @LANGUAGES@, "code": "one\\nline\\nper\\nstatement" }
-- Custom drawing area ("custom") and 3D view ("three"): only when the drawing rules below are given.`,
+- Custom drawing ("custom") and 3D ("three"): only with the drawing rules below.`,
   scenes: `Scenes: { "title": "a few words naming the step", "caption": "1 or 2 sentences: what happens and why", "show": [1 to 4 object ids],
   "actions": [0 to 6 actions], "why"?: "why it matters, at most 160, shown after the actions", "layout"?: "stack", "hold"?: ms }.
   The title is the headline; the caption says what is about to happen.`,
@@ -68,7 +69,7 @@ navigation, reduced motion, theming and a phone layout, so write none of that yo
   { "do": "lines", "target": code, "lines": [3], "tone"? }   { "do": "note", "target": id, "text", "row"? | "max"? | "min"?, "tone"? }
   { "do": "clear", "target"? }   { "do": "focus", "target": id }
 Every target must be in that scene's show list. Highlights stay until clear.`,
-  narrate: `Narrate: give every highlight and code highlight a "say", one sentence (at most 90 characters) shown as it finishes, stating what it
+  narrate: `Narrate: give every highlight and code highlight a "say", one sentence (at most 90) shown as it finishes, stating what it
 showed ("Year 2 earns 10% on 1100, not on 1000").`,
   tones: `Tones: left and right for two things compared, both for what they share, drop for what is removed, warn for gotchas, accent otherwise.`,
   details: `Format details (prefer the lightest format that answers):
@@ -149,7 +150,7 @@ const DATA: Partial<Record<Section, string>> = {
 - Distribution: { "id", "type": "dist", "population": { "kind": "normal", "mean", "sd" } | { "kind": "uniform", "min", "max" }
   | { "kind": "exponential", "rate" } | { "kind": "binomial", "n", "p" }, "unit"?: "min" (the measurement unit of the values, never "mean"),
   "seed"?, "domain"?: [lo, hi] (the axis range; narrow it for sample means) } (a histogram that samples itself)
-- Custom drawing area ("custom") and 3D view ("three"): only when the drawing rules below are given.
+- Custom drawing ("custom") and 3D ("three"): only with the drawing rules below.
 `,
   actions: `Actions run in order, each animated:
   { "do": "highlight", "target": table or chart, "rows": [0, 2] | "where": condition | "columns": ["dept_id"]
@@ -161,7 +162,7 @@ const DATA: Partial<Record<Section, string>> = {
   { "do": "sample", "target": dist, "n": 30, "repeats": 4000, "stat"?: "mean" | "value" }   { "do": "fit", "target": dist }
 Every target must be in that scene's show list (build adds its object). Highlights stay until clear.
 `,
-  narrate: `Narrate: give every build and code highlight a "say", one sentence (at most 90 characters) shown as it finishes, stating what it
+  narrate: `Narrate: give every build and code highlight a "say", one sentence (at most 90) shown as it finishes, stating what it
 showed ("COUNT(*) counts all {rows:orders} rows, NULL included").
 `,
   placeholders: `In any text, {rows:table_id} becomes a table's row count and {value:table_id:column:row} the cell in the row whose
@@ -183,7 +184,7 @@ and which ones it drops; never say "every" or "all" rows unless none are dropped
 - walkthrough (the default when "format" is left out): 2 to 14 scenes that build results step by step.
 - compare: "compare": { "inputs": [ids of the shared tables], "sides": [{ "label": "UNION ALL", "show": [code id, result table or chart id],
   "why": "why its rows differ, at most 120" }, ...] }
-  shows the sides together; the kit marks rows only one side has and cells that differ. Sides have the same columns: name a
+  the kit marks rows only one side has and cells that differ. Sides have the same columns: name a
   computed column the same on every side ("as": "position"). "scenes" is optional there: up to 3 short points on objects in the inputs or sides
   (highlight, note, focus, clear; no build). {diff:a:b} in a caption counts the rows of table a that table b lacks. For example:
   "format": "compare", "objects": [scores, RANK and DENSE_RANK tables of it, both "as": "position"], "compare": { "inputs": ["scores"],
@@ -260,16 +261,15 @@ moveTo(positions, ms) }, segments(pairs, { color }) returning { remove() }, axes
 and describe(text); colors are CSS variable names such as '--nl-chart-2'. Register a 2D fallback:
 Kit.register('name', fn3d, { fallback: async function (ctx, args) {...} }).
 A "three" object is drawn only with ctx.three: the view rotates, pauses and can be dragged on its own, so never project 3D
-yourself or animate a rotation. Each drawing finishes its motion within 4 s (every ctx.wait, ctx.tween, ctx.animate and
-moveTo stated at most 4000 ms; no endless animations); the player stops a drawing at 5 s. Put longer motion in the next scene.
-Never use setTimeout, setInterval, requestAnimationFrame or element.animate: ctx.wait, ctx.tween and ctx.animate follow pause
-and step jumps.
+yourself or animate a rotation. Each drawing finishes its motion within 4 s (every duration at most 4000 ms; nothing endless); the player
+stops a drawing at 5 s. Put longer motion in the next scene.
+Never use setTimeout, setInterval, requestAnimationFrame or element.animate (they ignore pause and steps).
 Use a "three" object only when the learner asks for 3D or the idea needs a third dimension (three features at once, a surface);
 SQL, pandas and statistics explainers are 2D.`;
 
 /** The kit contract's theme rule, for an explainer page (the kit draws every object). */
 const THEME_RULE = `Theme: light and dark are switched by the viewer without regenerating. Extra CSS uses only the provided variables
-(--nl-bg, --nl-surface, --nl-text, --nl-muted, --nl-border, --nl-accent, --nl-positive, --nl-negative, --nl-warning,
+(--nl-page for body, --nl-bg, --nl-surface, --nl-text, --nl-muted, --nl-border, --nl-accent, --nl-positive, --nl-negative, --nl-warning,
 --nl-chart-1 to --nl-chart-6); never hard-code colors, define --nl-* variables or use prefers-color-scheme.`;
 
 const DESIGN_SKILL = `Design: build the explainer around the one idea the learner should understand by the end.
@@ -277,9 +277,11 @@ Data: use data from the lesson, page or request, never placeholder text. Never i
 when no data is given, use a small example (or a built-in dataset) and label it as illustrative.
 Words: write for a student, in plain language, two or three sentences per idea at most. No emoji, no filler phrases ("Let's dive in!"),
 no marketing tone.
-Colour: only the theme tokens; in extra CSS, one accent (--nl-accent) and the chart series --nl-chart-1 to --nl-chart-6 in order.
-If the request needs a page the kit can't express, write a custom page instead: controls that respond instantly, short motion only in
+Colour: only the theme tokens; in extra CSS, one accent (--nl-accent) and the chart series --nl-chart-1 to --nl-chart-6 in order.`;
+
+const CUSTOM_PAGE = `If the request needs a page the kit can't express, write a custom page instead: controls that respond instantly, short motion only in
 response to an action, everything working at 360px wide and in both themes.`;
+const ALWAYS_KIT = `Always use nl-scenes, custom drawings included; never replace the kit with hand-built HTML. Pair --nl-text with --nl-surface, not white on chart colours.`;
 
 /** The text with the runtime's names in place of the defaults `Kit.`, `nl-scenes`, `nl-kit` and `--nl-*`. */
 function named(text: string, names: KitNames) {
@@ -318,12 +320,12 @@ export function needsExplorer(request: string, previousHtml?: string, options: {
   return WHAT_IF.test(request);
 }
 const WHAT_IF =
-  /\b(explorers?|what if|what happens (if|when)|threshold|cut-?off|adjust|tweak|explore|play with|try (different|other|changing)|change (the|a) (value|threshold|limit|filter)|slider|vary|varying|sensitivity)\b/i;
+  /\b(explorers?|what[- ]if|what happens (if|when)|threshold|cut-?off|adjust|tweak|explore|play with|try (different|other|changing)|change (the|a) (value|threshold|limit|filter)|slider|vary|varying|sensitivity)\b/i;
 
-/** The design rules for an explainer, with the kit contract's theme rule. */
-export function kitDesignSkill(names: KitNames = DEFAULT_KIT_NAMES, options: { packs?: readonly KitPack[] | KitPackConfig } = {}): string {
+/** The design rules for an explainer, with the kit contract's theme rule. With `required` the page must use the kit, so there is no way out to a custom page. */
+export function kitDesignSkill(names: KitNames = DEFAULT_KIT_NAMES, options: { packs?: readonly KitPack[] | KitPackConfig; required?: boolean } = {}): string {
   const skill = configOf(options.packs).data ? DESIGN_SKILL : DESIGN_SKILL.replace(' (or a built-in dataset)', '');
-  return named(`${skill}\n\n${THEME_RULE}`, names);
+  return named(`${skill}\n${options.required ? ALWAYS_KIT : CUSTOM_PAGE}\n\n${THEME_RULE}`, names);
 }
 
 /** A page that registers drawings or has a custom or 3D object. */
@@ -332,8 +334,15 @@ export function drawsCustom(source: string, names: KitNames = DEFAULT_KIT_NAMES)
   return new RegExp(String.raw`(^|[^\w$])${global}\.register\s*\(|"type"\s*:\s*"(custom|three)"`).test(source);
 }
 
-/** A page built with the kit (it has a scene script). */
-export const isExplainer = (html: string, names: KitNames = DEFAULT_KIT_NAMES) => html.includes(`id="${scenesId(names)}"`);
+export { isExplainer };
+
+/**
+ * A request for an animated explainer: the kit's reference goes out for it
+ * even when the page being revised or converted isn't one yet.
+ */
+export const asksForExplainer = (request: string) => EXPLAINER_REQUEST.test(request);
+const EXPLAINER_REQUEST =
+  /\b(?:explainers?|animat(?:e|ed|ion|ions)|walk ?through|step[- ]by[- ]step|film|snapshot|side[- ]by[- ]side|compare|comparison|visuali[sz]e|visual explainer|try it)\b/i;
 
 /**
  * Whether a request may need a custom drawing or 3D, so the drawing rules are

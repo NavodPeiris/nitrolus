@@ -48,7 +48,10 @@ const tokens = (p: string, values: Record<string, string>) =>
 
 /** The theme stylesheet: tokens per mode, base type, and the components.
  * Zero specificity (:where) lets a page's own rules win; tints use
- * color-mix over theme tokens, so every component follows light and dark. */
+ * color-mix over theme tokens, so every component follows light and dark.
+ * `--<prefix>-page` is the page color with a faint grid and accent glow, html's
+ * default background: a page's own background covers it, and one that should
+ * keep the grid uses the variable. */
 export function themeStyle({ prefix: p, theme }: ThemeLayerOptions): string {
   const tint = (token: string, amount: number, base = `var(--${p}-bg)`) =>
     `color-mix(in srgb,var(--${p}-${token}) ${amount}%,${base})`;
@@ -84,10 +87,11 @@ export function themeStyle({ prefix: p, theme }: ThemeLayerOptions): string {
   :where(hr){height:1px;margin:0;border:0;background:var(--${p}-border)}
   :where(figcaption){margin-top:var(--${p}-space-2);font-size:.8125rem;color:var(--${p}-muted)}
   :where(body:not(:has(.${p}-container))){padding:var(--${p}-space-5)}
-  ${flow('.${p}-container,.${p}-card,section,article,[role="tabpanel"]')}>:where(*+*){margin-top:var(--${p}-space-4)}
-  ${flow('.${p}-container,section,article')}>:where(*+h2){margin-top:var(--${p}-space-6)}
-  ${flow('.${p}-container,article')}>:where(*+section){margin-top:var(--${p}-space-6)}
-  ${flow('.${p}-container,.${p}-card,section,article')}>:where(*+h3){margin-top:var(--${p}-space-5)}
+  @media (max-width:640px){:where(body:not(:has(.${p}-container))){padding:var(--${p}-space-3)}:where(body:has(.nlk)){padding:0}}
+  ${flow(`.${p}-container,.${p}-card,section,article,[role="tabpanel"]`)}>:where(*+*){margin-top:var(--${p}-space-4)}
+  ${flow(`.${p}-container,section,article`)}>:where(*+h2){margin-top:var(--${p}-space-6)}
+  ${flow(`.${p}-container,article`)}>:where(*+section){margin-top:var(--${p}-space-6)}
+  ${flow(`.${p}-container,.${p}-card,section,article`)}>:where(*+h3){margin-top:var(--${p}-space-5)}
   :where(input:not([type]),input[type="text"],input[type="number"],input[type="search"],input[type="email"],input[type="url"],input[type="date"],input[type="time"],select,textarea){box-sizing:border-box;width:100%;max-width:100%;min-height:38px;padding:7px 12px;border:1px solid var(--${p}-border);border-radius:8px;background:color-mix(in srgb,currentColor 5%,transparent);color:inherit;font:inherit;font-size:.9375rem;line-height:1.4}
   :where(option,optgroup){background:var(--${p}-bg);color:var(--${p}-text)}
   :where(input,select,textarea):hover:not(:disabled){border-color:var(--${p}-muted)}
@@ -125,7 +129,7 @@ export function themeStyle({ prefix: p, theme }: ThemeLayerOptions): string {
   :where(.${p}-btn:active:not(:disabled)){transform:translateY(1px)}
   :where(.${p}-btn:disabled){opacity:.5;cursor:not-allowed}
   :where(.${p}-btn-primary,.${p}-btn[aria-pressed="true"]){background:var(--${p}-accent);border-color:var(--${p}-accent);color:var(--${p}-accent-text);box-shadow:0 1px 2px rgb(0 0 0/.12)}
-  :where(.${p}-btn-primary:hover:not(:disabled),.${p}-btn[aria-pressed="true"]:hover:not(:disabled)){border-color:var(--${p}-accent);background:${tint('accent', 88, 'var(--${p}-text)')}}
+  :where(.${p}-btn-primary:hover:not(:disabled),.${p}-btn[aria-pressed="true"]:hover:not(:disabled)){border-color:var(--${p}-accent);background:${tint('accent', 88, `var(--${p}-text)`)}}
   :where(.${p}-btn-outline){background:transparent}
   :where(.${p}-btn-ghost){background:transparent;border-color:transparent}
   :where(.${p}-btn-outline:hover:not(:disabled),.${p}-btn-ghost:hover:not(:disabled)){background:var(--${p}-surface-2);border-color:var(--${p}-border)}
@@ -196,8 +200,9 @@ export function themeStyle({ prefix: p, theme }: ThemeLayerOptions): string {
   return `:root{color-scheme:light;${tokens(p, { ...SPACING, ...theme.shared, ...theme.light })}}
 :root[data-${p}-theme="dark"]{color-scheme:dark;${tokens(p, theme.dark)}}
 @media (prefers-color-scheme:dark){:root:not([data-${p}-theme]){color-scheme:dark;${tokens(p, theme.dark)}}}
-:where(html){background:var(--${p}-bg);color:var(--${p}-text);font-family:var(--${p}-font);line-height:1.5;-webkit-text-size-adjust:100%}
+:where(html){background:var(--${p}-page);color:var(--${p}-text);font-family:var(--${p}-font);line-height:1.5;-webkit-text-size-adjust:100%}
 :where(body){margin:0}
+:root{--${p}-grid:color-mix(in srgb,var(--${p}-text) 5%,transparent);--${p}-page:radial-gradient(60% 55% at 12% 0%,color-mix(in srgb,var(--${p}-accent) 9%,transparent),transparent 70%) fixed,linear-gradient(var(--${p}-grid) 1px,transparent 1px) 0 0/44px 44px fixed,linear-gradient(90deg,var(--${p}-grid) 1px,transparent 1px) 0 0/44px 44px fixed,var(--${p}-bg)}
 :where(a){color:var(--${p}-accent)}
 :where(button,input,select,textarea){font:inherit;color:inherit}
 :where(:focus-visible){outline:2px solid var(--${p}-focus);outline-offset:2px}
@@ -268,15 +273,66 @@ export function themeScript({ prefix: p, globalName: g, namespace: ns, theme }: 
   // A color, with its alpha, painted over an opaque color.
   const over = (top, bottom, alpha = top[3]) =>
     [0, 1, 2].map((i) => top[i] * alpha + bottom[i] * (1 - alpha)).concat(1);
+  // A theme value in any syntax a canvas reads (#fff, hsl()...), as painted.
+  const resolved = (value) => {
+    const color = rgb(value);
+    if (color) return color;
+    const pen = document.createElement('canvas').getContext('2d');
+    if (!pen) return undefined;
+    pen.fillStyle = value;
+    pen.fillRect(0, 0, 1, 1);
+    const pixel = pen.getImageData(0, 0, 1, 1).data;
+    return [pixel[0], pixel[1], pixel[2], pixel[3] / 255];
+  };
+  // Whether a computed background is --${p}-page's own: its exact layers (and the
+  // color's, 'none') in the theme's exact tints, sized, placed, tiled and
+  // blended as it draws them. Resized, the same image can paint a solid tint.
+  const isPageGrid = (style) => {
+    if (
+      style.backgroundSize !== 'auto, 44px 44px, 44px 44px, auto' ||
+      style.backgroundPosition !== '0% 0%, 0px 0px, 0px 0px, 0% 0%' ||
+      style.backgroundRepeat !== 'repeat, repeat, repeat, repeat' ||
+      style.backgroundAttachment !== 'fixed, fixed, fixed, scroll' ||
+      style.backgroundOrigin !== 'padding-box, padding-box, padding-box, padding-box' ||
+      style.backgroundClip !== 'border-box, border-box, border-box, border-box' ||
+      !/^normal(, normal)*$/.test(style.backgroundBlendMode)
+    )
+      return false;
+    const tints = [];
+    const layers = style.backgroundImage.replace(/(?:rgba?|color)\\([^()]*\\)|transparent/g, (tint) => {
+      tints.push(tint === 'transparent' ? [0, 0, 0, 0] : rgb(tint));
+      return 'C';
+    });
+    const glow = resolved(token('--${p}-accent'));
+    const line = resolved(token('--${p}-text'));
+    if (!glow || !line) return false;
+    const clear = [0, 0, 0, 0];
+    const expected = [glow.slice(0, 3).concat(0.09), clear, line.slice(0, 3).concat(0.05), clear, line.slice(0, 3).concat(0.05), clear];
+    return (
+      layers.replace(/,\\s+/g, ',') ===
+        'radial-gradient(60% 55% at 12% 0%,C,C 70%),linear-gradient(C 1px,C 1px),linear-gradient(90deg,C 1px,C 1px),none' &&
+      tints.every(
+        (tint, i) =>
+          tint && tint.every((channel, c) => Math.abs(channel - expected[i][c]) < (c < 3 ? 1 : 0.005)),
+      )
+    );
+  };
   // The opaque color actually painted behind an element: translucent layers
   // composited down to the first opaque one, or the page base. Undefined when
   // an image, gradient or unparseable color makes it unknown.
   const behind = (element) => {
     const layers = [];
     let base;
+    let grid = false;
     for (let node = element; node && !base; node = node.parentElement) {
       const style = getComputedStyle(node);
-      if (style.backgroundImage !== 'none') return undefined;
+      if (style.backgroundImage !== 'none') {
+        // The page's own faint grid, once, on html or body: stacked, even
+        // faint tints add up and hide the color under them.
+        if (grid || (node !== root && node !== document.body) || !isPageGrid(style))
+          return undefined;
+        grid = true;
+      }
       const color = rgb(style.backgroundColor);
       if (!color) return undefined;
       if (color[3] >= 1) base = color;
@@ -454,6 +510,32 @@ export function themeScript({ prefix: p, globalName: g, namespace: ns, theme }: 
     }
     report();
   };
+  // An in-page link ("#id") in a srcdoc page resolves against the viewer's
+  // address, so following it would navigate the frame away (and the viewer
+  // blocks that). Jump to its target instead: on the window, after the page's
+  // own handlers (on the link or delegated to the document) had their say.
+  const FOCUSABLE = 'a[href],button,input,select,textarea,summary,[tabindex],[contenteditable]';
+  window.addEventListener('click', (event) => {
+    if (event.defaultPrevented || !(event.target instanceof Element)) return;
+    const link = event.target.closest('a[href]');
+    const href = link && link.getAttribute('href');
+    if (!href || href.charAt(0) !== '#') return;
+    event.preventDefault();
+    let id = href.slice(1);
+    try {
+      id = decodeURIComponent(id);
+    } catch (error) {}
+    const target = id ? document.getElementById(id) || document.getElementsByName(id)[0] : undefined;
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+    if (!target) {
+      if (!id || id.toLowerCase() === 'top') window.scrollTo({ top: 0, behavior });
+      return;
+    }
+    // Focus moves with the view, so the next Tab continues from the section.
+    if (!target.matches(FOCUSABLE)) target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ behavior, block: 'start' });
+  });
   window.${g} = Object.freeze({
     get theme() {
       return current();
