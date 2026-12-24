@@ -252,6 +252,8 @@ export interface AssistantThreadProps<M extends UIMessage> {
   avatar?: ReactNode;
   /** After the messages, e.g. a notice that the chat can't send. */
   footer?: ReactNode;
+  /** Only shows the conversation: no edit, answers, approvals or retries. */
+  readOnly?: boolean;
 }
 
 /**
@@ -267,6 +269,7 @@ export function AssistantThread<M extends UIMessage>({
   Markdown: Text = Markdown,
   avatar = <AssistantAvatar />,
   footer,
+  readOnly = false,
 }: AssistantThreadProps<M>) {
   const { tools, messages, status } = assistant;
   const registry = useMemo(
@@ -445,7 +448,7 @@ export function AssistantThread<M extends UIMessage>({
                     const { part, index } = block;
                     if (part.type === 'text') {
                       if (message.role === 'user') {
-                        const editable = isLastUserMessage && status === 'ready';
+                        const editable = !readOnly && isLastUserMessage && status === 'ready';
                         return <UserText key={index} text={part.text} onEdit={editable ? (text) => assistant.edit(message.id, text) : undefined} />;
                       }
                       return <AssistantText key={index} text={part.text} streaming={isStreaming && index === lastPart} Text={Text} />;
@@ -456,10 +459,10 @@ export function AssistantThread<M extends UIMessage>({
                       <div key={index} className="nl-turn-tool">
                         <registry.ToolPart
                           part={part as ToolPartLike}
-                          onAnswer={(toolCallId, output) => assistant.answer({ tool, toolCallId, output })}
-                          onApprove={(approval) => void assistant.chat.addToolApprovalResponse(approval as never)}
+                          onAnswer={readOnly ? undefined : (toolCallId, output) => assistant.answer({ tool, toolCallId, output })}
+                          onApprove={readOnly ? undefined : (approval) => void assistant.chat.addToolApprovalResponse(approval as never)}
                           onRetry={
-                            message.id === messages.at(-1)?.id && status === 'ready'
+                            !readOnly && message.id === messages.at(-1)?.id && status === 'ready'
                               ? (call) => void assistant.send('Try that again.', { toolChoice: call.name })
                               : undefined
                           }

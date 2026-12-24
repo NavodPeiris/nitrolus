@@ -1,14 +1,20 @@
 import type { UIMessage } from 'ai';
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { LoggedRequest, TurnTraceView } from '../react/request-log.js';
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import type { ToolDesign } from '../react/registry.js';
+import type { RecordedTurn } from '../react/replay.js';
+import type { LoggedRequest } from '../react/request-log.js';
 import type { Assistant } from '../react/use-assistant.js';
+import { InspectorReplay, turnTitle } from './inspector-replay.js';
+import { KitIcon } from './kit.js';
+import { TraceTimeline, seconds } from './trace-timeline.js';
 
-type Tab = 'state' | 'messages' | 'requests' | 'trace' | 'page';
+type Tab = 'state' | 'messages' | 'requests' | 'trace' | 'replay' | 'page';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'state', label: 'State' },
   { id: 'messages', label: 'Messages' },
   { id: 'requests', label: 'Requests' },
   { id: 'trace', label: 'Trace' },
+  { id: 'replay', label: 'Replay' },
   { id: 'page', label: 'Page' },
 ];
 
@@ -126,60 +132,10 @@ function RequestsTab({ entries }: { entries: readonly LoggedRequest[] }) {
   );
 }
 
-const seconds = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`);
-const dollars = (usd: number) => (usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(2)}`);
-
-/** One turn: a bar per model and tool call on one time axis, and its totals. */
-function TurnTimeline({ trace }: { trace: TurnTraceView }) {
-  const total = Math.max(trace.durationMs, ...trace.spans.map((span) => span.endMs), 1);
-  return (
-    <div className="nl-inspector-trace">
-      <ol className="nl-inspector-timeline">
-        {trace.spans.map((span, index) => (
-          <li key={index} data-kind={span.kind} data-failed={span.error ? true : undefined}>
-            <span className="nl-inspector-span-name">
-              {span.kind === 'model' ? 'Model' : span.name}
-              {span.tokens && ` · ${span.tokens.input + span.tokens.output} tokens`}
-              {span.ttftMs !== undefined && ` · first token ${seconds(span.ttftMs)}`}
-            </span>
-            <span className="nl-inspector-span-track" aria-hidden="true">
-              <span
-                className="nl-inspector-span-bar"
-                style={{ left: `${(span.startMs / total) * 100}%`, width: `${Math.max(((span.endMs - span.startMs) / total) * 100, 0.5)}%` }}
-              />
-            </span>
-            <span className="nl-inspector-span-time">{seconds(span.endMs - span.startMs)}</span>
-          </li>
-        ))}
-      </ol>
-      <dl className="nl-inspector-totals">
-        <div>
-          <dt>Total</dt>
-          <dd>{seconds(trace.durationMs)}</dd>
-        </div>
-        <div>
-          <dt>Tokens</dt>
-          <dd>{trace.tokens.total.toLocaleString()}</dd>
-        </div>
-        <div>
-          <dt>Reused from cache</dt>
-          <dd>{Math.round(trace.cacheRatio * 100)}%</dd>
-        </div>
-        {trace.costUsd !== undefined && (
-          <div>
-            <dt>Cost</dt>
-            <dd>{dollars(trace.costUsd)}</dd>
-          </div>
-        )}
-      </dl>
-    </div>
-  );
-}
-
-type RecordingRow = { id: string; at: string; labels: string[]; trace?: TurnTraceView };
+type Inspect = Assistant<UIMessage, unknown>['inspect'];
 
 /** Saves a recording as an eval file, which `nitrolus eval` runs. */
-function saveAsCheck(recording: RecordingRow) {
+function saveAsCheck(recording: RecordedTurn) {
   const file = { version: 1, recording: { ...recording, labels: [...new Set([...recording.labels, 'check'])] } };
   const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
   const href = URL.createObjectURL(blob);
@@ -188,46 +144,69 @@ function saveAsCheck(recording: RecordingRow) {
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
-function TraceTab({ inspect }: { inspect: Assistant<UIMessage, unknown>['inspect'] }) {
+/** The chat's recorded turns, oldest first, or why there are none to show.
+ * Loaded while `on`, and again after each reply. */
+function useRecordings(assistant: Assistant<UIMessage, unknown>, on: boolean) {
+  const [loaded, setLoaded] = useState<{ chatId: string; result: RecordedTurn[] | string }>();
+  const { chatId, status } = assistant;
+  const load = useRef(assistant.inspect.recordings);
+  useEffect(() => {
+    load.current = assistant.inspect.recordings;
+  });
+  const settled = status === 'ready' || status === 'error';
+  useEffect(() => {
+    if (!on || !settled) return;
+    let live = true;
+    const show = (result: RecordedTurn[] | string) => live && setLoaded({ chatId, result });
+    load.current().then(
+      (recordings) => show([...recordings].reverse()),
+      (error: Error) => show(error.message),
+    );
+    return () => {
+      live = false;
+    };
+  }, [on, settled, chatId]);
+  return loaded?.chatId === chatId ? loaded.result : undefined;
+}
+
+function TraceTab({ inspect, recordings, onReplay }: { inspect: Inspect; recordings: RecordedTurn[] | string | undefined; onReplay: (id: string) => void }) {
   const traces = useSyncExternalStore(inspect.traces.subscribe, inspect.traces.entries, inspect.traces.entries);
-  const [recordings, setRecordings] = useState<RecordingRow[] | string>();
-  const load = () => {
-    setRecordings('Loading…');
-    inspect.recordings().then(setRecordings, (error: Error) => setRecordings(error.message));
-  };
   return (
     <>
       {traces.length ? (
         traces.map((trace, index) => (
-          <Row
-            key={trace.startedAt + index}
-            summary={
-              <>
-                <strong>{new Date(trace.startedAt).toLocaleTimeString()}</strong> {seconds(trace.durationMs)} · {trace.tokens.total.toLocaleString()} tokens
-                {trace.costUsd !== undefined && ` · ${dollars(trace.costUsd)}`}
-              </>
-            }
-          >
-            <TurnTimeline trace={trace} />
-          </Row>
+          <details key={trace.startedAt} className="nl-trace-turn" open={index === 0}>
+            <summary>
+              <strong>{trace.prompt || 'Turn'}</strong>
+              <span className="nl-trace-time">
+                {new Date(trace.startedAt).toLocaleTimeString()} · {seconds(trace.durationMs)}
+              </span>
+            </summary>
+            <TraceTimeline trace={trace} />
+          </details>
         ))
       ) : (
         <p className="nl-inspector-empty">No traces yet. Turn them on with createChat(&#123; trace: true &#125;).</p>
       )}
       <h4 className="nl-inspector-heading">Recordings of this chat</h4>
       {recordings === undefined ? (
-        <button type="button" onClick={load}>
-          Load recordings
-        </button>
+        <p className="nl-inspector-empty">Loading…</p>
       ) : typeof recordings === 'string' ? (
         <p className="nl-inspector-empty">{recordings}</p>
       ) : recordings.length ? (
         recordings.map((recording) => (
           <div key={recording.id} className="nl-inspector-recording">
             <span>
-              {new Date(recording.at).toLocaleString()} {recording.labels.length > 0 && `· ${recording.labels.join(', ')}`}
+              {turnTitle(recording)}
+              <span className="nl-trace-time">
+                {' '}
+                {new Date(recording.at).toLocaleString()} {recording.labels.length > 0 && `· ${recording.labels.join(', ')}`}
+              </span>
             </span>
-            <button type="button" onClick={() => saveAsCheck(recording)}>
+            <button type="button" className="nl-inspector-button nl-inspector-action" onClick={() => onReplay(recording.id)}>
+              Replay
+            </button>
+            <button type="button" className="nl-inspector-button nl-inspector-action" onClick={() => saveAsCheck(recording)}>
               Keep as check
             </button>
           </div>
@@ -239,21 +218,38 @@ function TraceTab({ inspect }: { inspect: Assistant<UIMessage, unknown>['inspect
   );
 }
 
+export interface AssistantInspectorProps<M extends UIMessage, ITEM> {
+  assistant: Assistant<M, ITEM>;
+  /** Your tool components, so a replay looks like your chat: what you give
+   * `AssistantPanel`. */
+  renderers?: Record<string, ToolDesign<any, any>>;
+  /** Renders the assistant's text in a replay, as in `AssistantPanel`. */
+  Markdown?: ComponentType<{ value: string }>;
+}
+
 /**
  * A developer panel for an assistant: its state, each message's parts, the
- * requests it made (with their bodies), each turn's timeline with its
- * tokens, cache use and cost, the chat's recordings (kept as checks for
- * `nitrolus eval`) and the page context it sends. A
- * button in the corner opens it. Render it in development only:
+ * requests it made (with their bodies), how long each stage of a turn took
+ * with its tokens, cache use and cost, the chat's recordings (played again in
+ * a chat window, or kept as checks for `nitrolus eval`) and the page context
+ * it sends. A button in the corner opens it, and it can fill the window.
+ * Render it in development only:
  *
  * `{import.meta.env.DEV && <AssistantInspector assistant={assistant} />}`
  */
-export function AssistantInspector<M extends UIMessage, ITEM>({ assistant }: { assistant: Assistant<M, ITEM> }) {
+export function AssistantInspector<M extends UIMessage, ITEM>({ assistant, renderers, Markdown }: AssistantInspectorProps<M, ITEM>) {
   const [open, setOpen] = useState(false);
+  const [maximized, setMaximized] = useState(false);
+  const [replayFrom, setReplayFrom] = useState<string>();
   const [tab, setTab] = useState<Tab>('state');
   const { requests, page } = assistant.inspect;
   const entries = useSyncExternalStore(requests.subscribe, requests.entries, requests.entries);
   const view = assistant as unknown as Assistant<UIMessage, unknown>;
+  const recordings = useRecordings(view, open && (tab === 'trace' || tab === 'replay'));
+  const show = (next: Tab, from?: string) => {
+    setReplayFrom(from);
+    setTab(next);
+  };
 
   if (!open)
     return (
@@ -262,25 +258,44 @@ export function AssistantInspector<M extends UIMessage, ITEM>({ assistant }: { a
       </button>
     );
   return (
-    <section className="nl-inspector" aria-label="Assistant inspector">
+    <section className="nl-inspector" aria-label="Assistant inspector" data-maximized={maximized || undefined}>
       <header className="nl-inspector-bar">
         <div role="tablist" className="nl-inspector-tabs">
           {TABS.map(({ id, label }) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+            <button key={id} type="button" className="nl-inspector-button" role="tab" aria-selected={tab === id} onClick={() => show(id)}>
               {label}
               {id === 'requests' && entries.length > 0 && ` (${entries.length})`}
             </button>
           ))}
         </div>
-        <button type="button" aria-label="Close inspector" onClick={() => setOpen(false)}>
-          ×
-        </button>
+        <div className="nl-inspector-window">
+          <button
+            type="button"
+            className="nl-inspector-button"
+            aria-label={maximized ? 'Restore inspector' : 'Maximize inspector'}
+            title={maximized ? 'Restore' : 'Maximize'}
+            onClick={() => setMaximized(!maximized)}
+          >
+            <KitIcon name={maximized ? 'minimize' : 'maximize'} />
+          </button>
+          <button type="button" className="nl-inspector-button" aria-label="Close inspector" title="Close" onClick={() => setOpen(false)}>
+            <KitIcon name="close" />
+          </button>
+        </div>
       </header>
-      <div className="nl-inspector-body" role="tabpanel">
+      <div className="nl-inspector-body" role="tabpanel" data-tab={tab}>
         {tab === 'state' && <StateTab assistant={view} />}
         {tab === 'messages' && <MessagesTab messages={view.messages} />}
         {tab === 'requests' && <RequestsTab entries={entries} />}
-        {tab === 'trace' && <TraceTab inspect={view.inspect} />}
+        {tab === 'trace' && <TraceTab inspect={view.inspect} recordings={recordings} onReplay={(id) => show('replay', id)} />}
+        {tab === 'replay' &&
+          (Array.isArray(recordings) && recordings.length ? (
+            <InspectorReplay key={view.chatId} assistant={view} turns={recordings} from={replayFrom} renderers={renderers} Markdown={Markdown} />
+          ) : (
+            <p className="nl-inspector-empty">
+              {recordings === undefined ? 'Loading…' : typeof recordings === 'string' ? recordings : 'Nothing recorded for this chat yet. Send a message, then replay it here.'}
+            </p>
+          ))}
         {tab === 'page' && <Code>{json(page())}</Code>}
       </div>
     </section>

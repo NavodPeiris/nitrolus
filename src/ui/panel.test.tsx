@@ -473,6 +473,43 @@ it('shows the requests and state in the inspector', async () => {
   expect(screen.getByText(/"page": "intro"/)).toBeTruthy();
 });
 
+it('replays a recorded chat in the inspector, and can fill the window', async () => {
+  const recording = {
+    id: 'r1',
+    at: '2026-01-01T00:00:00.000Z',
+    labels: [],
+    history: [],
+    message: { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Which shoe?' }] },
+    reply: [{ id: 'a1', role: 'assistant', parts: [{ type: 'step-start' }, { type: 'text', text: 'The lighter one' }] }],
+    trace: {
+      startedAt: '2026-01-01T00:00:00.000Z',
+      durationMs: 1000,
+      spans: [{ kind: 'model', name: 'm', startMs: 0, endMs: 1000, ttftMs: 400, tokens: { input: 8, cached: 4, output: 2 } }],
+      tokens: { input: 8, cached: 4, output: 2, total: 10 },
+      cacheRatio: 0.5,
+    },
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ recordings: [recording] })));
+  function Inspected() {
+    const assistant = useAssistant({ chatKey: 'docs', api: '/api/chat', persist: false });
+    return <AssistantInspector assistant={assistant} />;
+  }
+  render(<Inspected />);
+  fireEvent.click(screen.getByRole('button', { name: 'Inspect assistant' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Maximize inspector' }));
+  expect(screen.getByRole('region', { name: 'Assistant inspector' }).hasAttribute('data-maximized')).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Restore inspector' }));
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Replay' }));
+  const chat = await screen.findByRole('region', { name: 'Replayed chat' });
+  expect(chat.textContent).toContain('Which shoe?');
+  expect(chat.textContent).not.toContain('The lighter one');
+  fireEvent.change(screen.getByRole('slider', { name: 'Position' }), { target: { value: '1000' } });
+  expect(chat.textContent).toContain('The lighter one');
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull(); // only shows the chat
+  expect(screen.getByText('AI writes the answer')).toBeTruthy();
+});
+
 it('lets beforeSend hold a turn, or prepare it', async () => {
   const request = server('Ready');
   let ready = false;

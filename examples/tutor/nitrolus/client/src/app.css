@@ -60,3 +60,141 @@ body {
 .assistant[hidden] {
   display: none;
 }
+
+/* The chat's history panel (History.tsx), in the panel's own colours. */
+.history-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.875rem 0 1.25rem;
+  color: var(--nl-fg);
+}
+.history-header h2 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.history-header button {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--nl-muted);
+  cursor: pointer;
+}
+.history-header button:hover {
+  background: var(--nl-surface-2);
+}
+.history-header button:focus-visible {
+  outline: 2px solid var(--nl-focus);
+  outline-offset: -2px;
+}
+.history-header svg {
+  width: 1rem;
+  height: 1rem;
+}
+.history {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0.5rem;
+  overflow-y: auto;
+  list-style: none;
+}
+.history li {
+  display: flex;
+  align-items: center;
+  border-radius: 0.5rem;
+}
+.history li:hover,
+.history li[data-active] {
+  background: var(--nl-surface-2);
+}
+.history button {
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--nl-fg);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.history button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.history button:focus-visible {
+  outline: 2px solid var(--nl-focus);
+  outline-offset: -2px;
+}
+.history-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  padding: 0.625rem 0.75rem;
+  text-align: left;
+}
+.history .history-delete {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-right: 0.375rem;
+  color: var(--nl-muted);
+}
+.history .history-delete:hover:enabled,
+.history .history-danger {
+  color: var(--nl-danger);
+}
+.history-delete svg {
+  width: 1rem;
+  height: 1rem;
+}
+/* As tall as the row it replaces, so the list doesn't move. */
+.history-confirm {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  min-height: 3.5rem;
+  padding: 0 0.375rem 0 0.75rem;
+  font-size: 0.875rem;
+}
+.history-confirm span {
+  flex: 1;
+}
+.history-confirm button {
+  padding: 0.375rem 0.625rem;
+}
+.history-confirm button:hover:enabled {
+  background: var(--nl-border);
+}
+.history span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history time,
+.history-note {
+  color: var(--nl-muted);
+  font-size: 0.75rem;
+}
+.history-note {
+  margin: auto;
+  padding: 1rem;
+  font-size: 0.875rem;
+  text-align: center;
+}

@@ -63,6 +63,8 @@ export function requestLog(limit = 50): RequestLog {
  * time, tokens and money went. */
 export interface TurnTraceView {
   startedAt: string;
+  /** What the user asked, added by the client. */
+  prompt?: string;
   durationMs: number;
   spans: {
     kind: 'model' | 'tool';

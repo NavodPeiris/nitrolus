@@ -158,10 +158,20 @@ with Mastra, CopilotKit, the AI SDK and TanStack AI next to it: each took 5.5 to
 6 times the code ([`examples/tutor/COMPARISON.md`](examples/tutor/COMPARISON.md)).
 
 **`AssistantInspector`** is a developer panel for one assistant: its state,
-each message's parts, every request with its body and status, each turn's
-timeline (model and tool calls on one axis, time to first token, tokens,
-cache reuse and cost, with `createChat({ trace: true })`), the chat's
-recordings, and what the page sends. Render it in development only.
+each message's parts, every request with its body and status, and what the
+page sends. It can fill the window, and two tabs show what happened:
+
+- **Trace** (`createChat({ trace: true })`): how long each stage of a turn
+  took, as bars on one time axis: the AI planning, each tool, the AI writing.
+  A model call's bar is faint until its first token. Below: the total, time to
+  first token, tokens, cache reuse and cost.
+- **Replay** (`createChat({ recorder })`): plays the conversation again in a
+  chat window at the speed it really had, or 0.5 to 8 times that, beside the
+  playing turn's timeline. Drag the slider, or click a turn or a stage, to jump
+  there. Nothing runs again. Pass the panel's `renderers` and `Markdown` to the
+  inspector so it looks the same.
+
+Render it in development only.
 
 `useAssistant` options, all optional but `api`:
 
@@ -772,7 +782,7 @@ createChat({
 ```
 
 - **Every turn is kept** (or a `sample`): its messages, a tape of every model and tool call, and its timeline, tokens, cache use and cost. `redact` takes out what shouldn't be kept. `chat.report(threadId)` labels a thread's latest turn `reported`, from your own "report a problem" endpoint.
-- **Developers read them** at `GET /recordings?threadId=` (or `?label=reported`, `?since=`), allowed by `access`. `AssistantInspector`'s Trace tab lists the open chat's recordings and saves one as a check.
+- **Developers read them** at `GET /recordings?threadId=` (or `?label=reported`, `?since=`), allowed by `access`. `AssistantInspector` lists the open chat's recordings, plays them again and saves one as a check.
 - **Replay** with `rerun(recording)`: the recorded replies stand in for the model (free, the same every time), with your tools' current code if you pass `tools`. Pass `model` and `system` to try a fix, and `forkAt` to replay up to the step that went wrong and go live from there. It returns what the run did and how it differs (`diff`).
 - **Keep it as a check:** an eval file is a recording plus what it must do (`expect: { calls, neverCalls, says, neverSays, atMostSteps, atMostTokens }`). `nitrolus eval` runs a folder of them; without `expect`, a case reports whether the run changed.
 
@@ -1049,7 +1059,7 @@ models only.
 **Not built:**
 
 - **Native Vue and Svelte built-in UIs:** Vue and Svelte mount the React panel (`NitrolusAssistant`, `use:assistant`); there are no Vue or Svelte versions of the components.
-- **Rewinding inside the inspector:** forking a recording at a step is `rerun(recording, { model, forkAt })` in code; the inspector lists and saves recordings but doesn't replay them.
+- **Rewinding inside the inspector:** forking a recording at a step is `rerun(recording, { model, forkAt })` in code; the inspector plays recordings back but can't change a step and go on from there.
 - **Resuming in `useAssistant`:** after a reload, `useChat({ resume: true })` with `chatTransport` follows a reply that is still streaming (with `onDisconnect: 'continue'` on the server); `useAssistant` loads the saved conversation but doesn't follow a reply in progress.
 - **assistant-ui and MCP:** there is no assistant-ui runtime adapter (only the card props share tool-ui's names) and no MCP client or server.
 - **The single-pass engine as the default:** `engine: 'ai-sdk'` is still the default.

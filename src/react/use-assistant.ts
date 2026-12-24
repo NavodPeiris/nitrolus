@@ -15,6 +15,7 @@ import { useAssistantChat, type AssistantChatOptions, type AssistantFailure } fr
 import { INPUT_COLLECTION_TOOL_NAMES } from '../builtins/tools.js';
 import type { ComposerCommand, ComposerMention } from './composer-input.js';
 import { useComposerState, type ComposerState } from './composer-state.js';
+import { messageText, type RecordedTurn } from './replay.js';
 import { requestLog, traceLog, type TurnTraceView } from './request-log.js';
 import { useChatSession } from './session.js';
 import { useChatStage } from './stage.js';
@@ -277,7 +278,8 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
       : undefined,
     onData: (part) => {
       if (part.type === 'data-suggestion') setSuggestions(readSuggestions(part.data));
-      if (part.type === 'data-nitrolus-trace') traces.add(part.data as TurnTraceView);
+      if (part.type === 'data-nitrolus-trace') 
+        traces.add({ ...(part.data as TurnTraceView), prompt: messageText(chat.store.messages.findLast((message) => message.role === 'user')) });
       latest.current.onData?.(part as { type: string; data: unknown });
     },
     onFinish: (event) => latest.current.onFinish?.(event),
@@ -500,7 +502,7 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
           { headers: await headers() },
         );
         if (!response.ok) throw new Error(response.status === 404 ? 'Recording is off, or you may not read recordings.' : `HTTP ${response.status}`);
-        return ((await response.json()) as { recordings: { id: string; at: string; labels: string[]; trace?: TurnTraceView }[] }).recordings;
+        return ((await response.json()) as { recordings: RecordedTurn[] }).recordings;
       },
     },
     stage: {

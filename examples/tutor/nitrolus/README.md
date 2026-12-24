@@ -31,6 +31,8 @@ before or after the handler it calls. The routes:
 | --- | --- | --- |
 | `POST /api/chat` | `chat.handler` | Sends a message or an answer, and streams the reply |
 | `GET /api/chat?threadId=` | `chat.history` | The saved conversation |
+| `GET /api/chat/threads?lessonId=` | `chatThreads` | The learner's past chats on a lesson, for the history panel |
+| `DELETE /api/chat/threads?threadId=` | `deleteChatThread` | Deletes a past chat |
 | `POST /api/chat/action` | `chat.action` | A button on a tool's card |
 | `POST /api/chat/upload` | `chat.upload` | Attaches a file |
 | `GET /api/chat/file?id=` | `chat.file` | An attached file, for its owner |
@@ -60,14 +62,16 @@ conversation's next call often misses the cache the last one filled.
 ## Seeing inside a turn
 
 In the client's `pnpm dev`, the **Inspect assistant** button opens `AssistantInspector`.
-Its **Trace** tab shows each turn as a timeline: every model and tool call,
-time to first token, tokens and how many came from the provider's cache.
+Its **Trace** tab shows how long each stage of a turn took: the AI planning,
+each tool and the AI writing, with the time to first token, tokens and how many
+came from the provider's cache. The button beside the close button makes the
+inspector fill the window.
 Add `OPENROUTER_PRICES=input,cachedInput,output` (dollars per million
 tokens) to `server/.env` to see what each turn cost.
 
 Every turn is also recorded (`createChat({ recorder })`, kept in memory):
-**Load recordings** in the Trace tab lists the open chat's turns, and **Keep
-as check** saves one as an eval file. To check a fix against what learners
+the **Replay** tab plays the open chat again in a chat window, at the speed it
+really had, and **Keep as check** in the Trace tab saves a turn as an eval file. To check a fix against what learners
 asked, with the server running (from `server/`):
 
 ```sh
@@ -106,6 +110,9 @@ each tool's card after it; a reasoning model's thinking shows as a live
 "Thinking..." step.
 
 - **Switch lessons.** Each lesson keeps its own conversation (`chatKey`).
+- **Chat history** (the clock in the header): this lesson's past chats, to
+  reopen after a new chat or a reload, or delete. They're kept in the server's memory,
+  so a restart clears them.
 - **Inspect assistant** (bottom left, development only): state, messages,
   every request with its body, and what the page sends.
 
@@ -123,8 +130,10 @@ each tool's card after it; a reasoning model's thinking shows as a live
 | `server/src/llm/demo-model.ts` | The stand-in model used without an API key |
 | `server/src/data/lessons.ts` | The lesson tables, notes and reading, and `runQuery` on PGlite |
 | `server/src/data/learners.ts` | What the tutor keeps about a learner (in memory) |
+| `server/src/data/threads.ts` | The conversations and the list of past chats (in memory) |
 | `client/package.json` | The page's packages and scripts: `dev`, `build`, `generate` |
 | `client/vite.config.ts` | The React app's build, and forwarding `/api` and `/artifact-viewer` to the server in development |
 | `client/index.html`, `client/src/main.tsx` | The page's entry |
 | `client/src/App.tsx` | The page: the editor, `useChatReadable`, the assistant and the walkthrough card |
+| `client/src/History.tsx` | The history panel: past chats on this lesson |
 | `client/src/tools.gen.ts` | Tool types and manifest, from the client's `pnpm generate` (with the server running) |
