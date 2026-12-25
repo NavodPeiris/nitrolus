@@ -4,6 +4,7 @@ import { createCopilotNodeHandler } from '@copilotkit/runtime/v2/node';
 import express, { type Express, type Request, type Response } from 'express';
 import { copilotHandler, USER } from './assistant/agent';
 import { pageResponse } from './assistant/pages';
+import { listThreads, runner } from './assistant/threads';
 import { findUpload, storeUpload } from './data/uploads';
 import { readBody } from './http';
 
@@ -21,8 +22,28 @@ app.use('/api/copilotkit', async (req: Request, res: Response) => {
   await copilotRuntime(req, res);
 });
 
-// The images the learner attaches. A real app reads the user from its
-// session; here every request is the demo user.
+// The learner's past chats, for the history panel. A real app reads the user
+// from its session; here every request is the demo user.
+
+// ?lessonId=: the chats on a lesson.
+app.get('/api/threads', (req: Request, res: Response) => {
+  if (!req.query.lessonId) return void res.status(400).json({ error: 'Send a lessonId' });
+  res.json({ threads: listThreads(USER.id, String(req.query.lessonId)) });
+});
+
+// ?threadId=: a chat's messages, and whether a reply is still being written.
+app.get('/api/threads/messages', async (req: Request, res: Response) => {
+  const thread = { threadId: String(req.query.threadId), ownerId: USER.id };
+  res.json({ messages: runner.getThreadMessages(thread.threadId, thread), running: await runner.isRunning(thread) });
+});
+
+// ?threadId=: deletes one.
+app.delete('/api/threads', (req: Request, res: Response) => {
+  if (!runner.deleteThread(String(req.query.threadId), USER.id)) return void res.status(404).json({ error: 'That chat was not found' });
+  res.status(204).end();
+});
+
+// The images the learner attaches.
 
 // Attaches an image (the file is the body): { url, mediaType }.
 app.post('/api/upload', async (req: Request, res: Response) => {

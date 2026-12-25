@@ -15,6 +15,9 @@ transitive packages are too.
 
 ## Lines of code I wrote
 
+These counts are from before chat history was added; `../COMPARISON.md` has
+the totals with it.
+
 Counted as non-blank lines (comments included), with `grep -cv '^\s*$'`.
 Not counted: the shared files, copied unchanged (`src/mastra/data.ts`,
 `src/mastra/learners.ts`, `src/app.css`, `src/styles.css`) and the `App`
@@ -65,7 +68,7 @@ of my lines are UI the reference gets from `nitrolus/ui`.
 | Streaming to React | `handleChatStream` (Mastra stream to AI SDK UI stream), `useChat` + `DefaultChatTransport` | the route around it: body validation, which params reach the agent, suggestions merged into the stream |
 | One endpoint, stub user, page context checked and resolved | `registerApiRoute`, `RequestContext` | zod check of `{ lessonId }`, resolving the title, `demo-user` |
 | Editor code and `@` items with the latest message, not stored | a processor's `processLLMRequest` (outbound prompt only) | the processor; `@` items validated against the known tables |
-| Threads per lesson | `Memory` + `InMemoryStore`; thread and resource ids per request; `toAISdkMessages` for history | history route (merging a resumed turn's two assistant messages), new chat (`deleteThread`), client loading history into `useChat` |
+| Threads per lesson | `Memory` + `InMemoryStore`; thread and resource ids per request; `toAISdkMessages` for history | history route (merging a resumed turn's two assistant messages), past chats (`listThreads` by the lesson in the metadata, `deleteThread`) and their panel, client loading history into `useChat` |
 | Question cards that pause the turn | tool `suspend()` / `resumeSchema` (Mastra human-in-the-loop), `data-tool-call-suspended` stream parts, `resumeStream` through `handleChatStream({ runId, resumeData })`, `addToolOutput` on the client | all five card components, finding the suspended run per card, sending the answer as a resume, disabling the box while a question waits |
 | Forced tool (tiles, `/`, chips) | `prepareStep` returning `toolChoice` / `activeTools` per step | step 0: `required` with the forced tool and the question tools, later steps free |
 | Reasoning as a step, "Thinking..." | reasoning parts (`sendReasoning`) | the steps line, labels, thinking indicator |

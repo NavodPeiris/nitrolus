@@ -1,7 +1,9 @@
 import { useAgent, useConfigureSuggestions, useCopilotKit, useSuggestions } from '@copilotkit/react-core/v2';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Composer, type Outgoing, type Suggestion } from './composer';
+import { History } from './history';
 import { Avatar, Icon, type IconName } from './icons';
+import { currentChat, openChat } from './open-chat';
 import { Launcher, Sheet } from './sheet';
 import { Thread, type ChatMessage } from './thread';
 import { StageContext, WalkthroughPlayer, type Stage, type Walkthrough } from './walkthrough';
@@ -23,15 +25,10 @@ const STARTERS: { label: string; toolChoice: string; icon: IconName; tone: Tone 
   { label: 'Show the tables', toolChoice: 'sample-rows', icon: 'table', tone: 'info' },
 ];
 
-/** Each lesson's current thread, and its messages as last seen, so switching
- * back shows them at once (after a reload, CopilotKit's `connectAgent`
- * replays the thread from the runtime). */
-const threads = new Map<string, string>();
+/** Each thread's messages as last seen, so switching lessons and back shows
+ * them at once (after a reload, or from the history, they come from the
+ * server). */
 const seen = new Map<string, ChatMessage[]>();
-const threadFor = (lessonId: string) => {
-  if (!threads.has(lessonId)) threads.set(lessonId, `demo-user:${lessonId}`);
-  return threads.get(lessonId)!;
-};
 
 function HeaderButton({ label, icon, onClick }: { label: string; icon: IconName; onClick: () => void }) {
   return (
@@ -52,11 +49,37 @@ interface ChatOpen {
 /** The assistant panel for one lesson: a column beside it, or a sheet over
  * it on a phone. Closed, the round button opens either. */
 export function TutorPanel({ lessonId, ...view }: { lessonId: string } & ChatOpen) {
-  const [threadId, setThreadId] = useState(() => threadFor(lessonId));
-  return <Chat key={threadId} threadId={threadId} {...view} onNewChat={() => setThreadId(threads.set(lessonId, `demo-user:${lessonId}:${crypto.randomUUID()}`).get(lessonId)!)} />;
+  const [threadId, setThreadId] = useState(() => currentChat(lessonId));
+  // Here, not in the chat, so it can stay open while the thread changes.
+  const [historyOpen, setHistoryOpen] = useState(false);
+  return (
+    <Chat
+      key={threadId}
+      lessonId={lessonId}
+      threadId={threadId}
+      historyOpen={historyOpen}
+      setHistoryOpen={setHistoryOpen}
+      onOpenThread={(id) => {
+        const next = openChat(lessonId, id);
+        // A new thread has nothing to load.
+        if (!id) seen.set(next, []);
+        setThreadId(next);
+      }}
+      {...view}
+    />
+  );
 }
 
-function Chat({ threadId, onNewChat, mobile, open, onOpenChange }: { threadId: string; onNewChat: () => void } & ChatOpen) {
+interface ChatProps extends ChatOpen {
+  lessonId: string;
+  threadId: string;
+  historyOpen: boolean;
+  setHistoryOpen: (open: boolean) => void;
+  /** Opens a past thread, or a new one. */
+  onOpenThread: (id?: string) => void;
+}
+
+function Chat({ lessonId, threadId, historyOpen, setHistoryOpen, onOpenThread, mobile, open, onOpenChange }: ChatProps) {
   const agentId = `tutor:${threadId}`;
   // A private agent for this thread, routed to the runtime's `default` agent.
   const { agent, isReady } = useAgent({ agentId, runtimeAgentId: 'default', threadId });
@@ -100,8 +123,21 @@ function Chat({ threadId, onNewChat, mobile, open, onOpenChange }: { threadId: s
   useEffect(() => {
     if (!isReady) return;
     const known = seen.get(threadId);
-    if (known) agent.setMessages(known as never);
-    else void copilotkit.connectAgent({ agent }).catch(() => undefined);
+    if (known) return agent.setMessages(known as never);
+    let live = true;
+    // Its messages as the last turn left them. `connectAgent` replays every
+    // turn, also those an edit replaced, so it's only for joining a reply
+    // still being written.
+    void (async () => {
+      const response = await fetch(`/api/threads/messages?threadId=${encodeURIComponent(threadId)}`);
+      const { messages: kept, running: replying } = (await response.json()) as { messages: ChatMessage[]; running: boolean };
+      if (!live || agent.messages.length) return;
+      if (replying) await copilotkit.connectAgent({ agent });
+      else agent.setMessages(kept as never);
+    })().catch(() => undefined);
+    return () => {
+      live = false;
+    };
   }, [agent, isReady, copilotkit, threadId]);
 
   const messages = agent.messages as unknown as ChatMessage[];
@@ -139,6 +175,13 @@ function Chat({ threadId, onNewChat, mobile, open, onOpenChange }: { threadId: s
     run();
   };
   const stop = () => void copilotkit.stopAgent({ agent });
+  /** Leaves this thread for a past one, or a new one. */
+  const leave = (id?: string) => {
+    if (running) stop();
+    seen.delete(threadId);
+    setHistoryOpen(false);
+    onOpenThread(id);
+  };
   // Closing the phone sheet leaves fullscreen too, so it opens as a sheet again.
   const close = () => {
     if (mobile && fullscreen) {
@@ -210,15 +253,8 @@ function Chat({ threadId, onNewChat, mobile, open, onOpenChange }: { threadId: s
           </span>
         </div>
         <div className="nl-header-actions">
-          <HeaderButton
-            label="New chat"
-            icon="new-chat"
-            onClick={() => {
-              if (running) void copilotkit.stopAgent({ agent });
-              seen.delete(threadId);
-              onNewChat();
-            }}
-          />
+          <HeaderButton label="Chat history" icon="history" onClick={() => setHistoryOpen(!historyOpen)} />
+          <HeaderButton label="New chat" icon="new-chat" onClick={() => leave()} />
           {!mobile && (
             <HeaderButton
               label={fullscreen ? 'Exit full screen' : 'Enter full screen'}
@@ -234,7 +270,22 @@ function Chat({ threadId, onNewChat, mobile, open, onOpenChange }: { threadId: s
       </div>
       <div className="nl-chat-shell-content" data-staged={!!staged || undefined}>
         <div className="nl-chat-shell-thread" data-staged={!!staged || undefined} data-mobile={mobile || undefined}>
-          <div className="nl-chat-shell-thread-body">
+          {historyOpen && (
+            <History
+              lessonId={lessonId}
+              activeId={threadId}
+              activeBusy={running}
+              onSelect={(id) => (id === threadId ? setHistoryOpen(false) : leave(id))}
+              onDeleted={(id) => {
+                if (id !== threadId) return seen.delete(id);
+                leave();
+                setHistoryOpen(true);
+              }}
+              onClose={() => setHistoryOpen(false)}
+            />
+          )}
+          {/* Hidden, not unmounted, so the thread keeps its place. */}
+          <div className="nl-chat-shell-thread-body" hidden={historyOpen}>
             <StageContext.Provider value={stage}>
               <div className="nl-chat-shell-conversation">{body}</div>
             </StageContext.Provider>

@@ -17,6 +17,7 @@ export type IconName =
   | 'close'
   | 'table'
   | 'question'
+  | 'history'
   | 'new-chat'
   | 'maximize'
   | 'minimize'

@@ -15,6 +15,7 @@ export type IconName =
   | 'table'
   | 'question'
   | 'history'
+  | 'trash'
   | 'outputs'
   | 'new-chat'
   | 'maximize'
@@ -184,6 +185,7 @@ const DEFAULT_ICONS: Record<IconName, IconComponent> = {
       <path d="M12 7v5l3 2" />
     </>,
   ),
+  trash: svg(<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />),
   outputs: svg(
     <>
       <rect x="4" y="4" width="16" height="16" rx="2" />

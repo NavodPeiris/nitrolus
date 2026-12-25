@@ -1,5 +1,6 @@
 import type { IconName, Tone } from '@shared/tools-meta';
 import { Composer } from './Composer';
+import { History } from './History';
 import { Avatar, KitIcon, type Icon } from './icons';
 import { Thread } from './Thread';
 import type { Tutor } from './use-tutor';
@@ -36,7 +37,8 @@ export function TutorPanel({ tutor, mobile, onClose }: { tutor: Tutor; mobile: b
           </span>
         </div>
         <div className="nl-header-actions">
-          <HeaderButton label="New chat" icon="new-chat" onClick={() => void tutor.newChat()} />
+          <HeaderButton label="Chat history" icon="history" onClick={() => tutor.setHistoryOpen(!tutor.historyOpen)} />
+          <HeaderButton label="New chat" icon="new-chat" onClick={() => tutor.switchTo()} />
           {!mobile && (
             <HeaderButton label={fullscreen ? 'Exit full screen' : 'Enter full screen'} icon={fullscreen ? 'minimize' : 'maximize'} onClick={tutor.toggleFullscreen} />
           )}
@@ -45,7 +47,22 @@ export function TutorPanel({ tutor, mobile, onClose }: { tutor: Tutor; mobile: b
       </div>
       <div className="nl-chat-shell-content" data-staged={!!stage || undefined}>
         <div className="nl-chat-shell-thread" data-staged={!!stage || undefined} data-mobile={mobile || undefined}>
-          <div className="nl-chat-shell-thread-body">
+          {tutor.historyOpen && (
+            <History
+              lessonId={tutor.lessonId}
+              activeId={tutor.threadId}
+              activeBusy={tutor.streaming}
+              onSelect={(id) => (id === tutor.threadId ? tutor.setHistoryOpen(false) : tutor.switchTo(id))}
+              onDeleted={(id) => {
+                if (id !== tutor.threadId) return;
+                tutor.switchTo();
+                tutor.setHistoryOpen(true);
+              }}
+              onClose={() => tutor.setHistoryOpen(false)}
+            />
+          )}
+          {/* Hidden, not unmounted, so the thread keeps its place. */}
+          <div className="nl-chat-shell-thread-body" hidden={tutor.historyOpen}>
             <div className="nl-chat-shell-conversation">
               {tutor.messages.length > 0 ? (
                 <>

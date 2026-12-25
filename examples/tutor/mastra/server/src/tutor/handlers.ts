@@ -12,7 +12,6 @@ import { QUESTION_TOOLS, TOOL_NAMES } from '../shared/tools-meta';
 
 /** A real app reads its session; this one has a single stub user. */
 const USER_ID = 'demo-user';
-const threadOf = (lessonId: string) => `${USER_ID}:${lessonId}`;
 type Params = Record<string, string>;
 const tutorMemory = async () => (await mastra.getAgent('tutor').getMemory())!;
 
@@ -57,6 +56,8 @@ const messageSchema = z.object({
 });
 
 const turnSchema = z.object({
+  /** The chat it belongs to: a new id starts a new one. */
+  threadId: z.string().min(1).max(100),
   lessonId: z.enum(LESSON_IDS),
   editorCode: z.string().max(20_000).default(''),
   toolChoice: z.enum(TOOL_NAMES).optional(),
@@ -97,13 +98,37 @@ function prepareMessage(message: z.infer<typeof messageSchema>) {
   return { message: { ...message, parts, metadata: { mentions } } as UIMessage, mentions };
 }
 
-/** Drops the latest user message and everything after it from the thread,
- * so an edited message is sent again in its place. */
-async function dropLatestTurn(lessonId: string) {
+/** The start of a message, as its chat's title in the history. */
+function titleOf(message: UIMessage) {
+  const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join(' ').replace(/\s+/g, ' ').trim();
+  return text ? text.slice(0, 80) : 'Untitled chat';
+}
+
+/** One of the learner's threads: undefined when it isn't there, or isn't theirs. */
+async function findThread(threadId: string) {
+  const thread = await (await tutorMemory()).getThreadById({ threadId });
+  return thread?.resourceId === USER_ID ? thread : undefined;
+}
+
+/** The thread for a new message, made on the first one: Mastra lists threads
+ * by their metadata, so the lesson goes there. False when the id is another
+ * lesson's or learner's. */
+async function openThread(threadId: string, lessonId: string, message: UIMessage) {
   const memory = await tutorMemory();
-  const { messages } = await memory.recall({ threadId: threadOf(lessonId), resourceId: USER_ID, perPage: false });
+  const thread = await memory.getThreadById({ threadId });
+  if (!thread) await memory.createThread({ threadId, resourceId: USER_ID, title: titleOf(message), metadata: { lessonId } });
+  return !thread || (thread.resourceId === USER_ID && thread.metadata?.lessonId === lessonId);
+}
+
+/** Drops the latest user message and everything after it from the thread,
+ * so an edited message is sent again in its place. An edited first message
+ * is the chat's new title. */
+async function dropLatestTurn(threadId: string, edited: UIMessage) {
+  const memory = await tutorMemory();
+  const { messages } = await memory.recall({ threadId, resourceId: USER_ID, perPage: false });
   const from = messages.findLastIndex((m) => m.role === 'user');
   if (from >= 0) await memory.deleteMessages(messages.slice(from).map((m) => m.id));
+  if (from <= 0) await memory.updateThread({ id: threadId, title: titleOf(edited) });
 }
 
 /** `POST /tutor/chat`: a turn (a new message, an edit, or a question's
@@ -111,7 +136,7 @@ async function dropLatestTurn(lessonId: string) {
 async function chat(request: Request): Promise<Response> {
   const parsed = turnSchema.safeParse(await request.json().catch(() => undefined));
   if (!parsed.success || (!parsed.data.message === !parsed.data.resume)) return Response.json({ error: 'Bad request' }, { status: 400 });
-  const { lessonId, editorCode, toolChoice, edit, resume, onScreen } = parsed.data;
+  const { threadId, lessonId, editorCode, toolChoice, edit, resume, onScreen } = parsed.data;
 
   let prepared: ReturnType<typeof prepareMessage> | undefined;
   try {
@@ -119,7 +144,9 @@ async function chat(request: Request): Promise<Response> {
   } catch {
     return Response.json({ error: 'Unknown attachment' }, { status: 400 });
   }
-  if (edit) await dropLatestTurn(lessonId);
+  const found = prepared ? await openThread(threadId, lessonId, prepared.message) : !!(await findThread(threadId));
+  if (!found) return Response.json({ error: 'That chat was not found' }, { status: 404 });
+  if (edit && prepared) await dropLatestTurn(threadId, prepared.message);
 
   // The page context, checked above and resolved to the lesson here.
   const requestContext = new RequestContext<TurnContext>([
@@ -139,7 +166,7 @@ async function chat(request: Request): Promise<Response> {
     params: {
       // With memory, only the new message goes in; Mastra loads the thread.
       messages: resume ? [{ id: resume.messageId, role: 'assistant', parts: [] }] : [prepared!.message],
-      memory: { thread: threadOf(lessonId), resource: USER_ID },
+      memory: { thread: threadId, resource: USER_ID },
       requestContext: requestContext as RequestContext,
       abortSignal: request.signal,
       ...(resume && { runId: resume.runId, toolCallId: resume.toolCallId, resumeData: resume.data }),
@@ -172,15 +199,13 @@ async function chat(request: Request): Promise<Response> {
   return createUIMessageStreamResponse({ stream: withSuggestions });
 }
 
-const lessonQuery = z.object({ lessonId: z.enum(LESSON_IDS) });
+const query = (request: Request, name: string) => new URL(request.url).searchParams.get(name);
 
-/** `GET /tutor/history?lessonId=`: the lesson's thread, as AI SDK UI
- * messages, for when the panel opens. */
+/** `GET /tutor/history?threadId=`: a thread, as AI SDK UI messages, for when
+ * the panel opens it. */
 async function history(request: Request): Promise<Response> {
-  const parsed = lessonQuery.safeParse({ lessonId: new URL(request.url).searchParams.get('lessonId') ?? undefined });
-  if (!parsed.success) return Response.json({ error: 'Bad request' }, { status: 400 });
   const memory = await tutorMemory();
-  const thread = await memory.getThreadById({ threadId: threadOf(parsed.data.lessonId) });
+  const thread = await findThread(query(request, 'threadId') ?? '');
   if (!thread) return Response.json({ messages: [] });
   const { messages } = await memory.recall({ threadId: thread.id, resourceId: USER_ID, perPage: false });
   // A resumed turn is saved as a second assistant message: show it as one.
@@ -193,13 +218,26 @@ async function history(request: Request): Promise<Response> {
   return Response.json({ messages: merged });
 }
 
-/** `POST /tutor/new-chat`: the lesson's thread starts over. */
-async function newChat(request: Request): Promise<Response> {
-  const parsed = lessonQuery.safeParse(await request.json().catch(() => undefined));
-  if (!parsed.success) return Response.json({ error: 'Bad request' }, { status: 400 });
+/** `GET /tutor/threads?lessonId=`: the learner's past chats on a lesson,
+ * newest first, for the history panel. */
+async function threads(request: Request): Promise<Response> {
+  const lessonId = query(request, 'lessonId');
+  if (!lessonId) return Response.json({ error: 'Send a lessonId' }, { status: 400 });
   const memory = await tutorMemory();
-  if (await memory.getThreadById({ threadId: threadOf(parsed.data.lessonId) })) await memory.deleteThread(threadOf(parsed.data.lessonId));
-  return Response.json({ ok: true });
+  const found = await memory.listThreads({
+    filter: { resourceId: USER_ID, metadata: { lessonId } },
+    orderBy: { field: 'updatedAt', direction: 'DESC' },
+    perPage: false,
+  });
+  return Response.json({ threads: found.threads.map(({ id, title, updatedAt }) => ({ id, title: title || 'Untitled chat', updatedAt })) });
+}
+
+/** `DELETE /tutor/threads?threadId=`: deletes a chat and its messages. */
+async function deleteThread(request: Request): Promise<Response> {
+  const thread = await findThread(query(request, 'threadId') ?? '');
+  if (!thread) return Response.json({ error: 'That chat was not found' }, { status: 404 });
+  await (await tutorMemory()).deleteThread(thread.id);
+  return new Response(null, { status: 204 });
 }
 
 /** `POST /tutor/upload`: an image (form field `file`), checked and kept. */
@@ -243,4 +281,4 @@ function pageContent(_request: Request, params: Params): Response {
 }
 
 /** The `/tutor` handlers, each a Fetch handler (routes/tutor.ts mounts them). */
-export const tutorApi = { chat, history, newChat, upload, file: getFile, pageInfo, pageContent };
+export const tutorApi = { chat, history, threads, deleteThread, upload, file: getFile, pageInfo, pageContent };

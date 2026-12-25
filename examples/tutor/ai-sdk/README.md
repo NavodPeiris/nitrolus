@@ -34,8 +34,9 @@ before or after the handler it calls. The routes:
 | Route | Handler | What it does |
 | --- | --- | --- |
 | `POST /api/chat` | `chatApi.turn` | Sends a message, an edited one or answers to questions, and streams the reply |
-| `GET /api/chat?lessonId=` | `chatApi.history` | The saved conversation |
-| `DELETE /api/chat?lessonId=` | `chatApi.clear` | Starts a new chat |
+| `GET /api/chat?threadId=` | `chatApi.history` | A saved conversation |
+| `GET /api/chat/threads?lessonId=` | `chatApi.threads` | The learner's past chats on a lesson, for the history panel |
+| `DELETE /api/chat/threads?threadId=` | `chatApi.deleteThread` | Deletes a past chat |
 | `POST /api/chat/upload` | `chatApi.upload` | Attaches an image |
 | `GET /api/chat/file/:id` | `chatApi.file` | An attached image, for its owner |
 | `GET /api/artifacts/:id` | `artifactsApi` | A page's name and latest revision |
@@ -52,7 +53,9 @@ themselves.
 It works like the reference. Pick a tile, type `/` for the 14 commands, type
 `@` to add the `orders` or `customers` table, or attach an image. The tutor
 sees your editor's query and the lesson you're on. Each lesson keeps its own
-conversation.
+conversation. The clock in the header lists
+this lesson's past chats, to reopen or delete. They're kept in the server's
+memory, so a restart clears them.
 
 The chat is a column beside the lesson; the X in its header closes it and the
 round button in the corner opens it again. On a phone (800px wide or less)
@@ -68,11 +71,12 @@ chat window, in the thread's place.
 | `server/src/index.ts` | The Express server: every route, then `app.listen` |
 | `server/src/config/env.ts` | Loads `server/.env` before the other modules read it |
 | `server/src/http.ts` | `serveFetch`: runs a Fetch handler on Express |
-| `server/src/assistant/chat.ts` | The `/api/chat` handlers: a turn (`streamText` → `toUIMessageStream` inside `createUIMessageStream`, plus a `data-suggestion` part), history `GET`, `DELETE` for a new chat, image upload and serving, and checking the answers to questions |
+| `server/src/assistant/chat.ts` | The `/api/chat` handlers: a turn (`streamText` → `toUIMessageStream` inside `createUIMessageStream`, plus a `data-suggestion` part), history (load, list and delete chats), image upload and serving, and checking the answers to questions |
 | `server/src/assistant/tools.ts` | The 21 tools as AI SDK `tool()`s. The five question tools have no `execute`. `code-walkthrough` is a structured tool that the chat model fills in, and it is checked on PGlite |
 | `server/src/assistant/pages.ts` | `create-artifact` and `revise-artifact`: the model writes HTML, which is checked, repaired once if needed, stored in memory and served under a CSP |
 | `server/src/assistant/schemas.ts` | zod schemas for the card outputs, the question inputs and answers, and the walkthrough, with the walkthrough checks |
 | `server/src/llm/model.ts` | The OpenRouter models |
+| `server/src/data/threads.ts` | The conversations and the list of past chats (in memory) |
 | `server/src/data/lessons.ts`, `server/src/data/learners.ts` | Shared with the reference, copied unchanged |
 | `server/src/shared/tools.ts` | How each tool shows in the UI: its kind, card, labels and `/` command. Also mentions, suggestions and the message types. The client imports it as `@shared/tools` |
 | `client/package.json` | The page's packages and scripts: `dev`, `build` |
@@ -80,6 +84,7 @@ chat window, in the thread's place.
 | `client/tsconfig.json` | The `@shared` path, and `@server` for the server's types (the messages, the cards' shapes), imported with `import type` only |
 | `client/index.html`, `client/src/main.tsx` | The page's entry |
 | `client/src/chat/Panel.tsx` | `useChat` with one `Chat` per lesson, the transport, `sendAutomaticallyWhen`, the header, the empty state and sending; renders the panel as a column or, on a phone, in the sheet |
+| `client/src/chat/History.tsx`, `client/src/chat/open-chat.ts` | The history panel, and which chat each lesson has open |
 | `client/src/chat/Sheet.tsx` | The phone bottom sheet (a native `<dialog>` with a drag handle) and the floating button that opens the chat |
 | `client/src/chat/Thread.tsx` | Messages: bubbles, markdown replies, the steps line, cards, questions, the thinking line and scroll-to-latest |
 | `client/src/chat/Composer.tsx` | The message box: `/` and `@` menus, chips, images, suggestions, Send and Stop |

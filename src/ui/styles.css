@@ -2956,3 +2956,119 @@ th[data-numeric] .nl-sort-button { flex-direction: row-reverse; }
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+
+/* AssistantHistory: the saved chats, in the panel's place. */
+.nl-history {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.nl-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.875rem 0 1.25rem;
+  color: var(--nl-fg);
+}
+.nl-history-header h2 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.nl-history-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0.5rem;
+  overflow-y: auto;
+  list-style: none;
+}
+.nl-history-list li {
+  display: flex;
+  align-items: center;
+  border-radius: 0.5rem;
+}
+.nl-history-list li:hover,
+.nl-history-list li[data-active] {
+  background: var(--nl-surface-2);
+}
+.nl-history-list button {
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--nl-fg);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.nl-history-list button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.nl-history-list button:focus-visible {
+  outline: 2px solid var(--nl-focus);
+  outline-offset: -2px;
+}
+.nl-history-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  padding: 0.625rem 0.75rem;
+  text-align: left;
+}
+.nl-history-list .nl-history-delete {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-right: 0.375rem;
+  color: var(--nl-muted);
+}
+.nl-history-list .nl-history-delete:hover:enabled,
+.nl-history-list .nl-history-danger {
+  color: var(--nl-danger);
+}
+.nl-history-delete svg {
+  width: 1rem;
+  height: 1rem;
+}
+/* As tall as the row it replaces, so the list doesn't move. */
+.nl-history-confirm {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  min-height: 3.5rem;
+  padding: 0 0.375rem 0 0.75rem;
+  font-size: 0.875rem;
+}
+.nl-history-confirm span {
+  flex: 1;
+}
+.nl-history-confirm button {
+  padding: 0.375rem 0.625rem;
+}
+.nl-history-confirm button:hover:enabled {
+  background: var(--nl-border);
+}
+.nl-history-list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nl-history-list time,
+.nl-history-note {
+  color: var(--nl-muted);
+  font-size: 0.75rem;
+}
+.nl-history-note {
+  margin: auto;
+  padding: 1rem;
+  font-size: 0.875rem;
+  text-align: center;
+}

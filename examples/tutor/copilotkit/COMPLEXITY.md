@@ -11,6 +11,9 @@ exactly and is at least two weeks old. `pnpm-workspace.yaml` enforces
 
 ## Lines of code
 
+These counts are from before chat history was added; `../COMPARISON.md` has
+the totals with it.
+
 Counted with `wc -l` (every line), then non-blank lines, then non-blank
 lines that aren't comments (`//`, `/**`, `*`). Not counted: the shared
 `server/data.ts`, `server/learners.ts`, `src/app.css`, `src/styles.css`,
@@ -72,7 +75,7 @@ lines, plus a generated `tools.gen.ts`.
 | Image attach, upload, check, show | `useAttachments` (picker, drag/drop, queue, `onUpload`) | Upload endpoint, signature check, store, reading the image into the model message |
 | Suggestion chips after replies | `useConfigureSuggestions` + `useSuggestions` (static) | Chips, mapping a chip to its forced tool |
 | Send / Stop | `runAgent`, `stopAgent` | Buttons |
-| Each lesson its own conversation | Thread-scoped `useAgent`, `InMemoryAgentRunner`, `connectAgent` replay | Thread ids per lesson, an in-page cache so switching back is instant |
+| Each lesson its own conversation | Thread-scoped `useAgent`, `InMemoryAgentRunner` (it lists threads) | Thread ids per lesson, an in-page cache so switching back is instant, the history panel, titles, and deleting a chat |
 | Code walkthroughs (structured, checked, played beside the thread) | The tool call and its result, `useRenderTool` for the card, `useAgentContext` for the step on screen | Schema and checks, PGlite check of the last step, card, player, side stage (wide chat), arrow keys |
 | Pages in a lit card + sandboxed dialog | — | Generation, store, card, `<dialog>` + `<iframe sandbox>` |
 | Header, empty state, fullscreen, themes | — (the shared stylesheet does the themes) | Markup |
@@ -93,15 +96,17 @@ lines, plus a generated `tools.gen.ts`.
   factory mode the agent can't attach custom data to a reply, so the five
   chips are static client config shown after each reply, not sent by the
   server.
-- **Edit after a reload.** `InMemoryAgentRunner` stores runs append-only.
-  Editing a message truncates the client's copy, and the model gets the
-  edited history, but `connectAgent` after a page reload replays the old
-  branch as well. Switching lessons within the page is fine (in-page cache).
-- **An unanswered question after a reload** can't be answered.
+- **Edits and `connectAgent`.** `InMemoryAgentRunner` stores runs
+  append-only, so `connectAgent` replays the turns an edit replaced as well.
+  A reload or a past chat loads the runner's final messages instead, from a
+  route of my own. Reloading while an edited chat is still replying does show
+  the old turns.
+- **Deleting one chat for good.** The in-memory runner can only clear all of
+  a user's threads (deleting one needs CopilotKit Intelligence). A deleted
+  chat is hidden and refused, but its events stay in memory until a restart.
+- **An unanswered question after a reload, or in a reopened chat,** can't be
+  answered.
   `useHumanInTheLoop` resolves a promise held by the page that started the run.
-- **New chats aren't kept across reloads.** There is no history panel (the
-  spec doesn't ask for one). After a reload, each lesson's first thread comes
-  back.
 - **Tool results in later turns** reach the model as the full JSON stored in
   the AG-UI tool message. The `toModelOutput` text (e.g. "Shown to the user,
   orders: ...") applies only within the turn.
@@ -140,8 +145,7 @@ lines, plus a generated `tools.gen.ts`.
   lesson had to go in provider `properties`.
 - **Threads per lesson.** A thread-scoped `useAgent` needs a unique local
   `agentId`, `runtimeAgentId` and `threadId` together. Nothing restores a
-  thread automatically outside `CopilotChat`, so `connectAgent` is called by
-  hand. CopilotChat's own thread logic is several hundred lines.
+  thread automatically outside `CopilotChat`, so that is done by hand. CopilotChat's own thread logic is several hundred lines.
 - **Message shape.** AG-UI keeps a reply as assistant messages
   (content + `toolCalls`), tool messages and reasoning messages. The
   reference's "parts in order" had to be rebuilt from them. A failed tool is

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { fetchServerSentEvents, useChat, type UIMessage } from '@tanstack/ai-react';
 import { COMMANDS, TOOL_LOOKS, QUESTION_CARDS, type IconName, type Suggestion, type Tone } from '@shared/catalog';
 import { Composer, type Draft, type Mention } from './Composer';
+import { History } from './History';
 import { Avatar, Icon } from './icons';
 import { Thread } from './Thread';
 import { ChatSheet, Launcher } from './sheet';
@@ -22,24 +23,28 @@ const STARTERS: { label: string; toolChoice: string; icon: IconName; tone: Tone 
   { label: 'Show the tables', toolChoice: 'sample-rows', icon: 'table', tone: 'info' },
 ];
 
-/** Each lesson's current thread id, for the browser session: "New chat"
- * moves to a fresh one; the server keeps every thread. */
-const threadKey = (lessonId: string) => `tutor-thread:${lessonId}`;
-function currentThread(lessonId: string) {
-  try {
-    return sessionStorage.getItem(threadKey(lessonId)) ?? `lesson:${lessonId}:1`;
-  } catch {
-    return `lesson:${lessonId}:1`;
-  }
-}
-function nextThread(lessonId: string) {
-  const id = `lesson:${lessonId}:${Date.now()}`;
+/** The thread each lesson has open, by id. Kept for the browser session, so
+ * a reload opens it again; past ones are in the history panel. */
+const openThreads = new Map<string, string>();
+const threadKey = (lessonId: string) => `tanstack-ai-tutor-chat:${lessonId}`;
+/** Makes a thread the lesson's open one: a past one, or a new one. */
+function openThread(lessonId: string, id = `lesson:${lessonId}:${crypto.randomUUID()}`) {
+  openThreads.set(lessonId, id);
   try {
     sessionStorage.setItem(threadKey(lessonId), id);
   } catch {
-    // Private mode: the new thread lasts until a reload.
+    // Private mode: remembered until a reload.
   }
   return id;
+}
+function currentThread(lessonId: string) {
+  let id = openThreads.get(lessonId);
+  try {
+    id ??= sessionStorage.getItem(threadKey(lessonId)) ?? undefined;
+  } catch {
+    // Private mode.
+  }
+  return id ?? openThread(lessonId);
 }
 
 /** Uploads an image to the chat endpoint, which checks it. */
@@ -55,9 +60,10 @@ const waitingOnQuestion = (messages: readonly UIMessage[]) =>
   messages.at(-1)?.role === 'assistant' &&
   messages.at(-1)!.parts.some((p) => p.type === 'tool-call' && QUESTION_CARDS.has(TOOL_LOOKS[p.name]?.card ?? 'plan') && p.state !== 'complete' && p.state !== 'error');
 
-function Header({ fullscreen, mobile, onNewChat, onFullscreen, onClose }: {
+function Header({ fullscreen, mobile, onHistory, onNewChat, onFullscreen, onClose }: {
   fullscreen: boolean;
   mobile: boolean;
+  onHistory: () => void;
   onNewChat: () => void;
   onFullscreen: () => void;
   onClose: () => void;
@@ -76,6 +82,7 @@ function Header({ fullscreen, mobile, onNewChat, onFullscreen, onClose }: {
         </span>
       </div>
       <div className="nl-header-actions">
+        {button('Chat history', 'history', onHistory)}
         {button('New chat', 'new-chat', onNewChat)}
         {/* A phone's sheet already fills the screen. */}
         {!mobile && button(fullscreen ? 'Exit full screen' : 'Enter full screen', fullscreen ? 'minimize' : 'maximize', onFullscreen)}
@@ -123,14 +130,17 @@ interface Activity {
 
 /** One thread of one lesson: `useChat` against the chat endpoint, with the
  * server keeping the thread (`persistence: true`). */
-function TutorChat({ lessonId, threadId, code, mobile, fullscreen, setFullscreen, onNewChat, onClose, onActivity }: {
+function TutorChat({ lessonId, threadId, code, mobile, fullscreen, setFullscreen, historyOpen, setHistoryOpen, onOpenThread, onClose, onActivity }: {
   lessonId: string;
   threadId: string;
   code: string;
   mobile: boolean;
   fullscreen: boolean;
   setFullscreen: (fullscreen: boolean) => void;
-  onNewChat: () => void;
+  historyOpen: boolean;
+  setHistoryOpen: (open: boolean) => void;
+  /** Opens a past thread, or a new one. */
+  onOpenThread: (id?: string) => void;
   onClose: () => void;
   onActivity: (activity: Activity) => void;
 }) {
@@ -252,13 +262,36 @@ function TutorChat({ lessonId, threadId, code, mobile, fullscreen, setFullscreen
     </div>
   );
 
+  /** Leaves this thread for a past one, or a new one. */
+  const leave = (id?: string) => {
+    chat.stop();
+    closeStage();
+    setHistoryOpen(false);
+    onOpenThread(id);
+  };
+
   return (
     <StageContext.Provider value={stageHandle}>
     <div className="nl-chat-shell" data-fullscreen={fullscreen || undefined}>
-      <Header fullscreen={fullscreen} mobile={mobile} onNewChat={onNewChat} onFullscreen={toggleFullscreen} onClose={onClose} />
+      <Header fullscreen={fullscreen} mobile={mobile} onHistory={() => setHistoryOpen(!historyOpen)} onNewChat={() => leave()} onFullscreen={toggleFullscreen} onClose={onClose} />
       <div className="nl-chat-shell-content" data-staged={!!stage || undefined}>
         <div className="nl-chat-shell-thread" data-staged={!!stage || undefined} data-mobile={mobile || undefined}>
-          <div className="nl-chat-shell-thread-body">
+          {historyOpen && (
+            <History
+              lessonId={lessonId}
+              activeId={threadId}
+              activeBusy={isLoading}
+              onSelect={(id) => (id === threadId ? setHistoryOpen(false) : leave(id))}
+              onDeleted={(id) => {
+                if (id !== threadId) return;
+                leave();
+                setHistoryOpen(true);
+              }}
+              onClose={() => setHistoryOpen(false)}
+            />
+          )}
+          {/* Hidden, not unmounted, so the thread keeps its place. */}
+          <div className="nl-chat-shell-thread-body" hidden={historyOpen}>
             <div className="nl-chat-shell-conversation">
               {messages.length > 0 ? (
                 <>
@@ -297,6 +330,8 @@ export function Tutor({ lessonId, code, mobile, open, onOpenChange }: {
 }) {
   const [threadId, setThreadId] = useState(() => currentThread(lessonId));
   const [fullscreen, setFullscreen] = useState(false);
+  // Here, not in the chat, so it can stay open while the thread changes.
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [activity, setActivity] = useState<Activity>({ streaming: false });
   // Focus in the chat when it closes moves to the launcher, once that renders.
   const launcherRef = useRef<HTMLButtonElement>(null);
@@ -321,7 +356,9 @@ export function Tutor({ lessonId, code, mobile, open, onOpenChange }: {
       mobile={mobile}
       fullscreen={fullscreen}
       setFullscreen={setFullscreen}
-      onNewChat={() => setThreadId(nextThread(lessonId))}
+      historyOpen={historyOpen}
+      setHistoryOpen={setHistoryOpen}
+      onOpenThread={(id) => setThreadId(openThread(lessonId, id))}
       onClose={close}
       onActivity={setActivity}
     />

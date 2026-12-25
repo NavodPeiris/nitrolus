@@ -23,11 +23,14 @@ export {
   chatTransport,
   loadHistory,
   loadMentions,
+  loadThreads,
+  deleteThread,
   threadEvents,
   toolActions,
   chatAttachments,
   uploadAttachment,
   type ChatTransportOptions,
+  type ThreadSummary,
 } from "../client/transport.js";
 export { SharedChat, SharedChatState, useSharedChat } from "./chat.js";
 export {

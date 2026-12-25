@@ -119,6 +119,40 @@ export async function loadHistory(
   return ((await response.json()) as { messages: UIMessage[] }).messages;
 }
 
+/** A saved conversation, as `createChat().threads` lists it. */
+export interface ThreadSummary {
+  id: string;
+  /** The start of its first message; null when that has no text. */
+  title: string | null;
+  /** When it was last saved, as an ISO date. */
+  updatedAt: string;
+}
+
+/** The user's conversations from `createChat` (`GET /threads`), latest
+ * first. With `context`, only those begun on that page. */
+export async function loadThreads(
+  api: string,
+  { context, ...init }: RequestInit & { context?: unknown } = {},
+  fetcher: typeof fetch = fetch,
+): Promise<ThreadSummary[]> {
+  const query = context === undefined ? "" : `?context=${encodeURIComponent(JSON.stringify(context))}`;
+  const response = await fetcher(`${api.replace(/\/$/, "")}/threads${query}`, init);
+  if (!response.ok) throw new Error(`Couldn't load the conversations (${response.status})`);
+  return ((await response.json()) as { threads: ThreadSummary[] }).threads;
+}
+
+/** Deletes a conversation for good (`DELETE /threads`). One that's already
+ * gone is fine. */
+export async function deleteThread(
+  api: string,
+  threadId: string,
+  init?: RequestInit,
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
+  const response = await fetcher(`${api.replace(/\/$/, "")}/threads?threadId=${encodeURIComponent(threadId)}`, { ...init, method: "DELETE" });
+  if (!response.ok && response.status !== 404) throw new Error(`Couldn't delete the conversation (${response.status})`);
+}
+
 /** What `@` offers on this page, from `createChat`'s `mentions.list`
  * (`GET /mentions`). Empty when the server lists none. */
 export async function loadMentions(

@@ -111,6 +111,7 @@ export {
   type ChatStarter,
 } from './chrome.js';
 export { AssistantPanel, type AssistantPanelProps } from './panel.js';
+export { AssistantHistory, type AssistantHistoryProps } from './history.js';
 export { AssistantLauncher, AssistantSheet, type AssistantLauncherProps, type AssistantSheetProps } from './sheet.js';
 export {
   ChatStageContext,

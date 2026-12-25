@@ -18,6 +18,7 @@ import * as z from 'zod';
 import { ASKERS, QUESTION_TOOLS, type DataParts, type MessageMetadata, type Suggestion } from '../shared/tools';
 import { LESSON_IDS, LESSONS, type LessonId } from '../data/lessons';
 import { learnerSummary } from '../data/learners';
+import { deleteThread, findThread, listThreads, saveThread } from '../data/threads';
 import { chatModel } from '../llm/model';
 import { pageTurn } from './pages';
 import { makeTools, validAnswer, type TutorTools } from './tools';
@@ -27,8 +28,6 @@ export type TutorMessage = UIMessage<MessageMetadata, DataParts, InferUITools<Tu
 /** A real app reads its session here. */
 const authenticate = async (_request: Request) => ({ id: 'demo-user' });
 
-/** One conversation per user and lesson, for the session. */
-const threads = new Map<string, TutorMessage[]>();
 /** Uploaded images, checked, by id. */
 const files = new Map<string, { ownerId: string; mediaType: string; data: Uint8Array<ArrayBuffer> }>();
 
@@ -45,6 +44,8 @@ const pageSchema = z.object({ lessonId: z.enum(LESSON_IDS) });
 const resolvePage = (lessonId: LessonId) => ({ lessonId, title: LESSONS[lessonId].title });
 
 const bodySchema = pageSchema.extend({
+  /** The chat it belongs to: a new id starts a new one. */
+  threadId: z.string().min(1).max(100),
   message: z.object({ id: z.string().min(1).max(100), role: z.enum(['user', 'assistant']) }).passthrough(),
   /** The editor's code: context for this turn, never stored. */
   code: z.string().max(16_000).optional(),
@@ -156,8 +157,10 @@ async function turn(request: Request, userId: string): Promise<Response> {
   const body = bodySchema.safeParse(await request.json().catch(() => undefined));
   if (!body.success) throw new HttpError(400, 'Bad request');
   const page = resolvePage(body.data.lessonId);
-  const key = `${userId}:${page.lessonId}`;
-  const stored = threads.get(key) ?? [];
+  const { threadId } = body.data;
+  const thread = findThread(threadId);
+  if (thread && (thread.ownerId !== userId || thread.lessonId !== page.lessonId)) throw new HttpError(404, 'That chat was not found');
+  const stored = thread?.messages ?? [];
   const sent = body.data.message as unknown as TutorMessage;
 
   let messages: TutorMessage[];
@@ -174,7 +177,7 @@ async function turn(request: Request, userId: string): Promise<Response> {
     messages = at === -1 ? [...stored, sent] : [...stored.slice(0, at), sent];
   }
 
-  const ctx = { userId, lessonId: page.lessonId, ownerId: userId, threadId: key, turn: pageTurn() };
+  const ctx = { userId, lessonId: page.lessonId, ownerId: userId, threadId, turn: pageTurn() };
   const tools = makeTools(ctx);
   const validated = await validateUIMessages<TutorMessage>({ messages, tools, metadataSchema, dataSchemas });
   const latestUser = validated.findLast((m) => m.role === 'user');
@@ -189,6 +192,10 @@ async function turn(request: Request, userId: string): Promise<Response> {
   // model first asks something it needs (a question tool), as the reference does.
   const forced = body.data.toolChoice && body.data.toolChoice in tools ? (body.data.toolChoice as keyof TutorTools) : undefined;
   const askFirst = !!forced && !QUESTION_TOOLS.includes(forced);
+
+  const save = (messages: TutorMessage[]) => saveThread({ id: threadId, ownerId: userId, lessonId: page.lessonId, messages });
+  // Saved now too, so the chat is in the history while its reply is written.
+  save(validated);
 
   const result = streamText({
     model: chatModel(),
@@ -236,7 +243,8 @@ async function turn(request: Request, userId: string): Promise<Response> {
       writer.write({ type: 'finish', finishReason });
     },
     onEnd: ({ messages }) => {
-      threads.set(key, messages.filter((m) => m.parts.length > 0));
+      // Unless it was deleted meanwhile.
+      if (findThread(threadId)) save(messages.filter((m) => m.parts.length > 0));
     },
   });
   return createUIMessageStreamResponse({ stream });
@@ -275,19 +283,28 @@ const route =
     }
   };
 
-/** The conversation `?lessonId=` names. */
-function threadKey(request: Request, userId: string) {
-  const page = pageSchema.safeParse({ lessonId: new URL(request.url).searchParams.get('lessonId') });
-  if (!page.success) throw new HttpError(400, 'Unknown lesson');
-  return `${userId}:${page.data.lessonId}`;
+/** The chat `?threadId=` names. */
+function threadIdOf(request: Request) {
+  const id = new URL(request.url).searchParams.get('threadId');
+  if (!id) throw new HttpError(400, 'Send a threadId');
+  return id;
 }
 
 /** The `/api/chat` handlers, each a Fetch handler (routes/chat.ts mounts them). */
 export const chatApi = {
   turn: route(turn),
-  history: route((request, userId) => Response.json(threads.get(threadKey(request, userId)) ?? [])),
-  clear: route((request, userId) => {
-    threads.delete(threadKey(request, userId));
+  // A chat that isn't there, or isn't theirs, is an empty one.
+  history: route((request, userId) => {
+    const thread = findThread(threadIdOf(request));
+    return Response.json(thread?.ownerId === userId ? thread.messages : []);
+  }),
+  threads: route((request, userId) => {
+    const page = pageSchema.safeParse({ lessonId: new URL(request.url).searchParams.get('lessonId') });
+    if (!page.success) throw new HttpError(400, 'Unknown lesson');
+    return Response.json({ threads: listThreads(userId, page.data.lessonId) });
+  }),
+  deleteThread: route((request, userId) => {
+    if (!deleteThread(threadIdOf(request), userId)) throw new HttpError(404, 'That chat was not found');
     return new Response(null, { status: 204 });
   }),
   upload: route(upload),

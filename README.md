@@ -77,14 +77,17 @@ export const chat = createChat({
 ```
 
 `chat.fetch` serves every endpoint by path: `POST /` sends a message, `GET /`
-returns history, `POST /action` runs a card action, `POST /upload` and
+returns history, `GET /threads` and `DELETE /threads` list and delete the
+user's chats, `POST /action` runs a card action, `POST /upload` and
 `GET /file` handle attachments, `GET /stream` follows a live reply and
 `GET /manifest` serves the manifest. Each is
-also available alone (`chat.handler`, `chat.history`, ...).
+also available alone (`chat.handler`, `chat.history`, ...). In
+Next, export `DELETE = chat.fetch` beside `GET` and `POST`.
 
 **What it does per turn:**
 
 - **Server-side history.** The client sends only the new message. History lives in the `ThreadStore`, so it can't be forged.
+- **Past chats.** `GET /threads` lists the user's own chats, latest first, titled by their first message: the latest 50 (`?limit=`, up to 200; there are no further pages), or only those begun on one page (`?context=<json>`). `DELETE /threads?threadId=` deletes one for good, stopping a reply that's still being written. Its recordings and uploaded files stay where you store them. The memory, Postgres and Redis stores can list; your own store needs `list`.
 - **Verified answers.** An answer to a human tool is accepted only for a question the stored thread is waiting on, and only if it matches the tool's output schema.
 - **Usage limits.** A new message is counted before any work; an answer to a question isn't. An empty reply is refunded, and tokens are recorded.
 - **Disconnects.** When the client goes away the model stops, unless `onDisconnect: 'continue'` keeps the reply running so it can resume.
@@ -154,8 +157,8 @@ turn only) and the turn's `toolChoice`.
 **A runnable example** is in [`examples/tutor/nitrolus`](examples/tutor/nitrolus): a lesson
 page with a SQL tutor beside it (21 tools, real queries, code walkthroughs),
 offline with a demo model or live through OpenRouter. The same app is rebuilt
-with Mastra, CopilotKit, the AI SDK and TanStack AI next to it: each took 5.1 to
-5.6 times the code ([`examples/tutor/COMPARISON.md`](examples/tutor/COMPARISON.md)).
+with Mastra, CopilotKit, the AI SDK and TanStack AI next to it: each took 5.3 to
+5.9 times the code ([`examples/tutor/COMPARISON.md`](examples/tutor/COMPARISON.md)).
 
 **`AssistantInspector`** is a developer panel for one assistant: its state,
 each message's parts, every request with its body and status, and what the
@@ -184,6 +187,7 @@ Render it in development only.
 | `headers` | Request headers; a function is called per request (fresh tokens) |
 | `request: "messages"` | Send the whole transcript with `id`, for a stateless server (default `thread`: only the new message) |
 | `initial: { messages, title, chatId }` | Start from a conversation; a `chatId` alone loads it from the server |
+| `history: 'page'` | Adds a history panel of the user's saved chats, to reopen or delete: those begun with the same `context` (`'page'`), or every one (`'all'`). Off by default. For `'page'`, keep what changes during a chat out of `context` |
 | `persist: false` | Start fresh on every mount |
 | `allowed` | Whether the user may send (e.g. their plan); `onRefused` says why a send didn't go out |
 | `clientTools` | Handlers for tools that run in the browser (`execution: 'client'`), by name: `clientTools<ToolTypes>({ 'open-size-guide': ({ productId }) => ui.open(productId) })`. The result goes back to the server, which checks it like an answer, and the turn continues; a handler that throws fails the call and the model hears why |
@@ -199,7 +203,7 @@ It returns the chat state (`messages`, `status`, `isStreaming`, `uploading`,
 toolChoice })`, `submit()` (the message box), `prefill`, `edit`, `stop`,
 `answer` (a question tool call), `newChat`, `setMessages`, and the panels:
 `history` (`open`, `toggle`, `select(conversation or id)`, which loads an id
-from the server), `outputs` and `stage` (`open`, `close`, `fullscreen`, and a
+from the server, and `list()` and `remove(id)` for the saved chats), `outputs` and `stage` (`open`, `close`, `fullscreen`, and a
 `context` for results in the thread).
 
 Out of the box the panel looks like a finished product:
@@ -208,6 +212,7 @@ Out of the box the panel looks like a finished product:
 - **Messages:** the user's messages are lit bubbles with copy and, on the latest one, edit. The assistant's replies are open markdown with copy.
 - **Tool calls and reasoning:** a reasoning model's thinking shows as a live "Thinking..." step (then "Thought it through"), so a long think isn't a blank wait. Each run of steps folds into one line showing the latest step, with +N to expand to all of them, as AB does. An `activity` tool is always a line. A tool with a card shows as a line while it runs or if it fails; once done its line stays in the steps and its card follows them. Lines use the tool's `ui.labels` (`builtinUi(component, { labels })` for card tools), or labels made from its name. Only final results show as cards, as in AB: a tool marked `ui.lookup` (a fetch, a search, a query on the way to an answer) stays a line while the reply streams and whenever a later call shows another tool's card or asks a question.
 - **While waiting:** a thinking line shows the avatar, or the `/command` the turn was sent with. A button brings you back to the latest message after you scroll up.
+- **History:** with `useAssistant({ history: 'page' })`, a clock in the header lists the saved chats, to reopen or delete (`AssistantHistory`).
 - **Message box:** `MessageComposer` in a glowing ring, with the hook's `/` commands, attachments, dictation and the reply's suggestions as chips.
 
 `avatar` replaces the default spark, or pass `null` for none. `AssistantThread` is the same thread on its own, for a layout of your own.
@@ -224,7 +229,7 @@ Out of the box the panel looks like a finished product:
   Markdown={ReplyText} // the assistant's text; the built-in Markdown by default
   composer={<MyComposer composer={assistant.composer} onSubmit={assistant.submit} />}
   empty={{ title: "Hi!", starters }}
-  history={<HistoryList onSelect={assistant.history.select} />}
+  history={<HistoryList onSelect={assistant.history.select} />} // or useAssistant's `history`
   outputs={{ items: results, render: (r) => <Card result={r} />, empty: "Nothing yet" }}
   stage={(item, close) => <Player item={item} onClose={close} />}
 />
@@ -465,7 +470,7 @@ reports the hit rate and the time saved.
 
 - **One reply at a time per thread.** A message sent while a reply streams waits for it by default (`mode: 'queue'`). `mode: 'interrupt'` stops the running reply and starts the new one. `mode: 'steer'` adds the message to the running reply at its next step, without restarting it (single-pass engine).
 - **Others can follow a live reply.** `GET /stream?threadId=` replays what was streamed so far and then follows live. Each chunk is encoded once and written to every follower. This serves another tab, a dropped client resuming (`useChat({ resume: true })`) or an observer. `threadEvents(api, threadId)` from `nitrolus/client` follows every reply on the thread.
-- **Shared threads.** `access: (user, thread) => 'participant' | 'observer' | null` lets others in. Participants write, answer and approve; observers only read. Sealed fields stay sealed for everyone. This needs a `ThreadStore` with `find` (memory and Postgres have it).
+- **Shared threads.** `access: (user, thread) => 'participant' | 'observer' | null` lets others in. Participants write, answer and approve; observers only read. Sealed fields stay sealed for everyone. This needs a `ThreadStore` with `find` (memory and Postgres have it). The history lists only the user's own threads, and only the owner can delete one.
 - **Disconnects.** `onDisconnect: 'continue'` keeps a reply running after the sender disconnects, so it can resume.
 - **Several servers.** The run hub is in memory per process by default. `live: redisRunHub(ioredisPort(redis))` follows replies across servers: one reply at a time per thread whichever server gets the message, and any server can follow, stop or steer it. A crashed server's lock expires (`lockMs`).
 - **Saves never overwrite each other.** A save based on a stale copy is refused (`ThreadConflictError`), and a turn puts its messages on top of the newer thread.
@@ -514,7 +519,7 @@ const page = defineContext({
 | `memoryAttachmentStore()`, `AttachmentStore`                                                            | Attachments are stored under the hash of their bytes. Uploads are checked by type, size and first bytes. The model gets a signed URL or the bytes; the thread keeps only the reference |
 | `defineWorkflow`, `workflowRunner(store)`, `postgresRunStore`                                           | Long tasks in steps. Step results are stored, so after a restart finished steps don't run again. Steps can retry, and a run can `waitFor` a person                                     |
 | `threadPolicies`, `verifiedHumanTools`, `Meter`, `pickFields`, `renderPromptTemplate`, `firstStepTools` | The lower-level pieces `createChat` is built from, for custom endpoints                                                                                                                |
-| `redisThreadStore(port)`, `redisRunHub(port)`                                                           | Threads in Redis (versioned saves, a continuation taken once, optional `ttlSeconds`) and live replies across servers. `ioredisPort(client)` or `nodeRedisPort(client, subscriber)` adapt the client; `memoryRedisPort()` is one in memory for tests |
+| `redisThreadStore(port)`, `redisRunHub(port)`                                                           | Threads in Redis (versioned saves, a continuation taken once, optional `ttlSeconds`; a thread saved before the store could list joins the history at its next save) and live replies across servers. `ioredisPort(client)` or `nodeRedisPort(client, subscriber)` adapt the client; `memoryRedisPort()` is one in memory for tests |
 | `drizzleQuery(db)`                                                                                      | Run the Postgres stores on Drizzle (node-postgres, PGlite or postgres.js underneath)                                                                                                   |
 | `toAgUiEvents`, `agUiResponse`                                                                          | Serve a run over the AG-UI protocol, for AG-UI clients such as CopilotKit                                                                                                              |
 | `realtimeTools(tools, context)`                                                                         | The same server tools for a realtime voice session. Input is checked, and sealed fields stay out of what is spoken                                                                     |

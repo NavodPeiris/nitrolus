@@ -10,6 +10,7 @@ import {
   FileCode2,
   FileText,
   HelpCircle,
+  History,
   Image,
   Link2,
   List,
@@ -27,7 +28,7 @@ import {
 import type { IconName, Tone } from '@shared/tools-meta';
 
 /** The chat's icons (lucide), by the names the tool table uses. */
-const ICONS: Record<IconName | 'chevron-down' | 'chevron-left' | 'chevron-right' | 'copy' | 'close' | 'attach' | 'send' | 'new-chat' | 'maximize' | 'minimize' | 'image' | 'at', LucideIcon> = {
+const ICONS: Record<IconName | 'chevron-down' | 'chevron-left' | 'chevron-right' | 'copy' | 'close' | 'attach' | 'send' | 'history' | 'new-chat' | 'maximize' | 'minimize' | 'image' | 'at', LucideIcon> = {
   play: Play,
   table: Table2,
   question: HelpCircle,
@@ -47,6 +48,7 @@ const ICONS: Record<IconName | 'chevron-down' | 'chevron-left' | 'chevron-right'
   close: X,
   attach: Paperclip,
   send: ArrowUp,
+  history: History,
   'new-chat': SquarePen,
   maximize: Maximize2,
   minimize: Minimize2,

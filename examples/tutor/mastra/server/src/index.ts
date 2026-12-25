@@ -18,14 +18,19 @@ app.post('/tutor/chat', async (req: Request, res: Response) => {
   await serveFetch(tutorApi.chat)(req, res);
 });
 
-// ?lessonId=: the lesson's thread from Mastra memory.
+// ?threadId=: a thread from Mastra memory.
 app.get('/tutor/history', async (req: Request, res: Response) => {
   await serveFetch(tutorApi.history)(req, res);
 });
 
-// The lesson's thread starts over.
-app.post('/tutor/new-chat', async (req: Request, res: Response) => {
-  await serveFetch(tutorApi.newChat)(req, res);
+// ?lessonId=: the learner's past chats on a lesson, for the history panel.
+app.get('/tutor/threads', async (req: Request, res: Response) => {
+  await serveFetch(tutorApi.threads)(req, res);
+});
+
+// ?threadId=: deletes a past chat.
+app.delete('/tutor/threads', async (req: Request, res: Response) => {
+  await serveFetch(tutorApi.deleteThread)(req, res);
 });
 
 // Attaches an image (form field `file`).

@@ -8,7 +8,7 @@
 export type Tone = 'neutral' | 'brand' | 'success' | 'warning' | 'error' | 'info' | 'accent';
 export type IconName =
   | 'chevron-down' | 'chevron-right' | 'chevron-left' | 'copy' | 'check' | 'play' | 'list' | 'close' | 'table'
-  | 'question' | 'new-chat' | 'maximize' | 'minimize' | 'attach' | 'stop' | 'send' | 'snippet' | 'document'
+  | 'question' | 'history' | 'new-chat' | 'maximize' | 'minimize' | 'attach' | 'stop' | 'send' | 'snippet' | 'document'
   | 'edit' | 'image' | 'sparkle' | 'chart' | 'link' | 'bolt' | 'at';
 
 type Input = Record<string, any>;

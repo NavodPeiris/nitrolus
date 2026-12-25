@@ -61,8 +61,8 @@ export function History({ lessonId, activeId, activeBusy, onSelect, onDeleted, o
   };
 
   return (
-    <section className="history-panel" aria-labelledby="history-title">
-      <header className="history-header">
+    <section className="nl-history" aria-labelledby="history-title">
+      <header className="nl-history-header">
         <h2 id="history-title">History</h2>
         <button type="button" aria-label="Close history" title="Close history" onClick={onClose}>
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
@@ -71,18 +71,18 @@ export function History({ lessonId, activeId, activeBusy, onSelect, onDeleted, o
         </button>
       </header>
       {failed ? (
-        <p className="history-note" role="alert">Couldn't load your chats. Close this and try again.</p>
+        <p className="nl-history-note" role="alert">Couldn't load your chats. Close this and try again.</p>
       ) : !threads ? (
-        <p className="history-note" role="status">Loading your chats...</p>
+        <p className="nl-history-note" role="status">Loading your chats...</p>
       ) : !threads.length ? (
-        <p className="history-note">No chats on this lesson yet.</p>
+        <p className="nl-history-note">No chats on this lesson yet.</p>
       ) : (
-        <ul className="history" aria-label="Past chats">
+        <ul className="nl-history-list" aria-label="Past chats">
           {threads.map((thread) => (
             <li key={thread.id} data-active={thread.id === activeId || undefined}>
               {confirming === thread.id ? (
                 <div
-                  className="history-confirm"
+                  className="nl-history-confirm"
                   role="group"
                   aria-label={`Delete "${thread.title}"?`}
                   onKeyDown={(event) => event.key === 'Escape' && (event.preventDefault(), setConfirming(undefined))}
@@ -91,19 +91,19 @@ export function History({ lessonId, activeId, activeBusy, onSelect, onDeleted, o
                   <button type="button" autoFocus onClick={() => setConfirming(undefined)}>
                     Cancel
                   </button>
-                  <button type="button" className="history-danger" disabled={deleting} onClick={() => void remove(thread.id)}>
+                  <button type="button" className="nl-history-danger" disabled={deleting} onClick={() => void remove(thread.id)}>
                     Delete
                   </button>
                 </div>
               ) : (
                 <>
-                  <button type="button" className="history-open" aria-current={thread.id === activeId || undefined} onClick={() => onSelect(thread.id)}>
+                  <button type="button" className="nl-history-open" aria-current={thread.id === activeId || undefined} onClick={() => onSelect(thread.id)}>
                     <span>{thread.title}</span>
                     <time dateTime={thread.updatedAt}>{when.format(new Date(thread.updatedAt))}</time>
                   </button>
                   <button
                     type="button"
-                    className="history-delete"
+                    className="nl-history-delete"
                     aria-label={`Delete "${thread.title}"`}
                     title="Delete"
                     disabled={activeBusy && thread.id === activeId}

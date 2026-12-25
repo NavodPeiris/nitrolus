@@ -30,8 +30,9 @@ before or after the handler it calls. The routes:
 | Route | Handler | What it does |
 | --- | --- | --- |
 | `POST /tutor/chat` | `tutorApi.chat` | Validates the turn (a message, an edit, or a question's answer that resumes the suspended run), runs `handleChatStream` and streams the reply, then suggestions |
-| `GET /tutor/history?lessonId=` | `tutorApi.history` | The lesson's thread from Mastra memory, as AI SDK UI messages |
-| `POST /tutor/new-chat` | `tutorApi.newChat` | The lesson's thread starts over |
+| `GET /tutor/history?threadId=` | `tutorApi.history` | A thread from Mastra memory, as AI SDK UI messages |
+| `GET /tutor/threads?lessonId=` | `tutorApi.threads` | The learner's past chats on a lesson, for the history panel |
+| `DELETE /tutor/threads?threadId=` | `tutorApi.deleteThread` | Deletes a past chat |
 | `POST /tutor/upload` | `tutorApi.upload` | Attaches an image (form field `file`) |
 | `GET /tutor/files/:id` | `tutorApi.file` | An attached image |
 | `GET /tutor/pages/:id` | `tutorApi.pageInfo` | A page's name and revisions |
@@ -75,7 +76,8 @@ sees your editor's code and the lesson you're on.
 | `/note`, `/complete`, "I want to get better at reports" | Lines only ("Saved ... to your notes", "Noted your goal.") |
 | Attach an image | Uploaded to `/tutor/upload`, checked (type and first bytes), sent to the model |
 | Edit your latest message | It's sent again in place: the old turn is dropped from Mastra memory first |
-| New chat, switch lessons | Each lesson has its own Mastra memory thread (`demo-user:<lessonId>`) |
+| New chat, switch lessons | Each chat is a Mastra memory thread, with its lesson in the metadata |
+| Chat history (the clock in the header) | This lesson's past chats, to reopen or delete. They're in memory, so a restart clears them |
 
 Mastra Studio (`pnpm studio` in `server/`, http://localhost:4174) shows the
 agents and their tools, and you can chat with them there.
@@ -88,7 +90,7 @@ agents and their tools, and you can chat with them there.
 | `server/src/index.ts` | The Express server: every route, then `app.listen` |
 | `server/src/config/env.ts` | Loads `server/.env` before the other modules read it |
 | `server/src/http.ts` | `serveFetch`: runs a Fetch handler on Express |
-| `server/src/tutor/handlers.ts` | The `/tutor` handlers: the chat turn (validates it, runs `handleChatStream`, appends suggestions), history, new chat, uploads, pages |
+| `server/src/tutor/handlers.ts` | The `/tutor` handlers: the chat turn (validates it, runs `handleChatStream`, appends suggestions), history, uploads, pages |
 | `server/src/mastra/index.ts` | The `Mastra` instance: agents and in-memory storage |
 | `server/src/mastra/agent.ts` | The tutor `Agent`: per-turn instructions, tools, `Memory`, and a processor that adds the editor's code, `@` items and the walkthrough step on screen to the outbound prompt only |
 | `server/src/mastra/tools.ts` | The tools (`createTool`): questions suspend the run and resume with the answer; `code-walkthrough` is checked against PGlite |
@@ -101,6 +103,6 @@ agents and their tools, and you can chat with them there.
 | `client/package.json` | The page's packages and scripts: `dev`, `build` |
 | `client/vite.config.ts` | The React app's build, the `@shared` alias, and forwarding `/tutor` to the server in development |
 | `client/index.html`, `client/src/main.tsx` | The page's entry |
-| `client/src/chat/*` | The client: `useTutor` (around `useChat`), panel and stage, phone bottom sheet and launcher, thread, composer, cards, questions, walkthrough player, markdown, icons |
+| `client/src/chat/*` | The client: `useTutor` (around `useChat`), panel and stage, history, phone bottom sheet and launcher, thread, composer, cards, questions, walkthrough player, markdown, icons |
 | `client/src/App.tsx` | The lesson page (shared) and the chat: a column beside the lesson (closable, reopened by a floating button), or a bottom sheet on a phone |
 | `client/src/styles.css`, `client/src/app.css` | Nitrolus's stylesheet and the page's, copied unchanged |

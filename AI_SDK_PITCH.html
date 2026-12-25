@@ -413,7 +413,7 @@ td.n { color: var(--nitro); font-weight: 700; font-variant-numeric: tabular-nums
       <div style="display:flex;flex-direction:column;gap:22px">
         <span class="eyebrow">A new open-source AI SDK</span>
         <h1>Nitrolus</h1>
-        <p class="lead">Build an AI assistant into your product with about a fifth of the code. One kit wires the server, the screen and everything between.</p>
+        <p class="lead">Build an AI assistant into your product with less than a fifth of the code. One kit wires the server, the screen and everything between.</p>
         <span class="chip nitro">MIT licensed · builds on the Vercel AI SDK</span>
       </div>
       <div class="chat" aria-label="Example conversation with a travel assistant">
@@ -497,17 +497,17 @@ td.n { color: var(--nitro); font-weight: 700; font-variant-numeric: tabular-nums
 <section class="slide" id="slide-5" aria-label="The gain: less code" tabindex="-1" hidden>
   <div class="inner">
     <span class="eyebrow">The main gain, measured</span>
-    <h2>The same assistant, in about a fifth of the code</h2>
-    <p class="sub">We wrote one spec, a SQL tutor with 21 tools, and built it with Nitrolus and with four other kits. Lines of code each app had to write itself:</p>
-    <div class="loc" role="img" aria-label="Lines of code: Nitrolus 610, TanStack AI 3,095, CopilotKit 3,107, Mastra 3,114, Vercel AI SDK 3,406">
-      <div class="loc-row nitro"><b>Nitrolus</b><div class="loc-track"><span style="width:17.9%"></span></div><b>610</b></div>
-      <div class="loc-row"><span>TanStack AI</span><div class="loc-track"><span style="width:90.9%"></span></div><b>3,095</b></div>
-      <div class="loc-row"><span>CopilotKit</span><div class="loc-track"><span style="width:91.2%"></span></div><b>3,107</b></div>
-      <div class="loc-row"><span>Mastra</span><div class="loc-track"><span style="width:91.4%"></span></div><b>3,114</b></div>
-      <div class="loc-row"><span>Vercel AI SDK</span><div class="loc-track"><span style="width:100%"></span></div><b>3,406</b></div>
+    <h2>The same assistant, in less than a fifth of the code</h2>
+    <p class="sub">We wrote one spec, a SQL tutor with 21 tools and chat history, and built it with Nitrolus and with four other kits. Lines of code each app had to write itself:</p>
+    <div class="loc" role="img" aria-label="Lines of code: Nitrolus 617, TanStack AI 3,299, Mastra 3,303, CopilotKit 3,339, Vercel AI SDK 3,613">
+      <div class="loc-row nitro"><b>Nitrolus</b><div class="loc-track"><span style="width:17.1%"></span></div><b>617</b></div>
+      <div class="loc-row"><span>TanStack AI</span><div class="loc-track"><span style="width:91.3%"></span></div><b>3,299</b></div>
+      <div class="loc-row"><span>Mastra</span><div class="loc-track"><span style="width:91.4%"></span></div><b>3,303</b></div>
+      <div class="loc-row"><span>CopilotKit</span><div class="loc-track"><span style="width:92.4%"></span></div><b>3,339</b></div>
+      <div class="loc-row"><span>Vercel AI SDK</span><div class="loc-track"><span style="width:100.0%"></span></div><b>3,613</b></div>
     </div>
-    <p>Two thirds or more of each rebuild is chat screens: the message list, question cards, the message box, the phone sheet. With Nitrolus those come in the box, so the app keeps its tools, its prompt and its page.</p>
-    <p class="small">Counted with one script in November 2026: no blank lines, comments, shared files or generated code. We wrote all five ourselves, and the rebuilds could copy the look and stylesheet of the Nitrolus one. Lines of code stand in for effort; they don't measure it. Code and method: <span class="mono">examples/tutor/COMPARISON.md</span>.</p>
+    <p>Two thirds or more of each rebuild is chat screens: the message list, question cards, the message box, the phone sheet, the list of past chats. With Nitrolus those come in the box, so the app keeps its tools, its prompt and its page.</p>
+    <p class="small">Counted with one script in December 2026: no blank lines, comments, shared files or generated code. We wrote all five ourselves, and the rebuilds could copy the look and stylesheet of the Nitrolus one. Lines of code stand in for effort; they don't measure it. Code and method: <span class="mono">examples/tutor/COMPARISON.md</span>.</p>
   </div>
 </section>
 
@@ -524,7 +524,7 @@ td.n { color: var(--nitro); font-weight: 700; font-variant-numeric: tabular-nums
     </div>
     <div class="callout">
       <b>What Nitrolus doesn't make faster</b>
-      <span>The AI provider takes most of the waiting time, and no kit changes that. Keeping messages up to date on the screen costs about the same as with the AI SDK. The example's page download is a little bigger: 174 KB against 148 KB. And the first two gains need one setting, <span class="mono">engine: 'single-pass'</span>; the default engine runs the AI SDK's own loop and costs about the same as it.</span>
+      <span>The AI provider takes most of the waiting time, and no kit changes that. Keeping messages up to date on the screen costs about the same as with the AI SDK. The example's page download is a little bigger: 174 KB against 150 KB. And the first two gains need one setting, <span class="mono">engine: 'single-pass'</span>; the default engine runs the AI SDK's own loop and costs about the same as it.</span>
     </div>
     <p class="small">Measured in December 2026 with <span class="mono">pnpm bench</span> on one Windows desktop, with a stand-in model, against AI SDK 7.0.162.</p>
   </div>
@@ -911,18 +911,18 @@ toolRenderers&lt;ToolTypes&gt;({
       <table>
         <thead><tr><th>What we measured</th><th>AI SDK</th><th>Nitrolus</th><th>Result</th></tr></thead>
         <tbody>
-          <tr><td>Code written for the same tutor app</td><td class="t">3,406 lines</td><td class="n">610 lines</td><td>5.6 times less</td></tr>
+          <tr><td>Code written for the same tutor app</td><td class="t">3,613 lines</td><td class="n">617 lines</td><td>5.9 times less</td></tr>
           <tr><td>Server work while the AI fills in a 1,600-field form</td><td class="t">1.2 s</td><td class="n">0.012 s</td><td>100 times less *</td></tr>
           <tr><td>Server work per word (millionths of a second)</td><td class="t">15</td><td class="n">4</td><td>4 times less *</td></tr>
           <tr><td>Data sent with the 20th message, by default</td><td class="t">20 KB</td><td class="n">0.1 KB</td><td>Only the new message</td></tr>
           <tr><td>Copies of a finished card while 2,000 words arrive</td><td class="t">2,003</td><td class="n">1</td><td>Cards can skip redrawing</td></tr>
           <tr><td>Stopping the AI when the user leaves</td><td class="t">if the team wires it</td><td class="n">built in</td><td>No paying for unseen words</td></tr>
           <tr><td>Screen work for one long answer</td><td>0.004 s</td><td>0.006 s</td><td>No real difference</td></tr>
-          <tr><td>Page download for the tutor app</td><td>148 KB</td><td>174 KB</td><td>Nitrolus is bigger</td></tr>
+          <tr><td>Page download for the tutor app</td><td>150 KB</td><td>174 KB</td><td>Nitrolus is bigger</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="small">* With the single-pass engine. The default engine runs the AI SDK's loop and costs about the same as it: 1.2 s and 17. Both sides save the conversation; if the AI SDK doesn't, the form takes it about 0.03 s. Speed: <span class="mono">pnpm bench</span>, December 2026, Windows desktop, Node 26, stand-in model. Code: November 2026.</p>
+    <p class="small">* With the single-pass engine. The default engine runs the AI SDK's loop and costs about the same as it: 1.2 s and 17. Both sides save the conversation; if the AI SDK doesn't, the form takes it about 0.03 s. Speed: <span class="mono">pnpm bench</span>, December 2026, Windows desktop, Node 26, stand-in model. Code: December 2026.</p>
   </div>
 </section>
 
@@ -948,7 +948,7 @@ toolRenderers&lt;ToolTypes&gt;({
           <li><b>Safety built into the data,</b> with sealed secrets and flagged content.</li>
           <li><b>Measured claims,</b> with a benchmark and five example apps anyone can check.</li>
         </ol>
-        <p class="small">We studied all of these kits and borrowed their best ideas. Nitrolus ships its own chat panel (its card props follow assistant-ui's names where they overlap), and it builds on the AI SDK, so a team can switch one piece at a time. A tutor app rebuilt with Mastra, CopilotKit, the AI SDK and TanStack AI took 5.1 to 5.6 times the code.</p>
+        <p class="small">We studied all of these kits and borrowed their best ideas. Nitrolus ships its own chat panel (its card props follow assistant-ui's names where they overlap), and it builds on the AI SDK, so a team can switch one piece at a time. A tutor app rebuilt with Mastra, CopilotKit, the AI SDK and TanStack AI took 5.3 to 5.9 times the code.</p>
       </div>
     </div>
   </div>
@@ -993,7 +993,7 @@ toolRenderers&lt;ToolTypes&gt;({
     <span class="eyebrow">In short</span>
     <h2>Nitrolus in three lines</h2>
     <ul class="three">
-      <li><div>About a fifth of the code. <span>610 lines against 3,095 to 3,406 for the same tutor. Chat screens, page context, ask-the-user steps, limits and storage come wired.</span></div></li>
+      <li><div>Less than a fifth of the code. <span>617 lines against 3,299 to 3,613 for the same tutor. Chat screens, page context, ask-the-user steps, limits and storage come wired.</span></div></li>
       <li><div>Describe each skill once. <span>Server and screen share it, and a check finds mismatches before release.</span></div></li>
       <li><div>Less server work, with the single-pass engine. <span>4 times less per word, and 100 times less when the AI writes something very big.</span></div></li>
     </ul>

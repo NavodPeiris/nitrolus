@@ -24,7 +24,9 @@ export {
   memoryThreadStore,
   ThreadConflictError,
   type StoredThread,
+  type ThreadListOptions,
   type ThreadStore,
+  type ThreadSummary,
 } from './thread-store.js';
 export {
   ATTACHMENT_EXTENSIONS,

@@ -5,6 +5,7 @@ import { ChatShell, type ChatShellLayout, type ChatShellProps } from '../react/s
 import type { Assistant } from '../react/use-assistant.js';
 import { ChatEmptyState, ChatHeader, ChatOutputs, chatHeaderActions } from './chrome.js';
 import { MessageComposer } from './composer.js';
+import { AssistantHistory } from './history.js';
 import { commandItems, mentionLook } from './looks.js';
 import { AssistantAvatar, AssistantThread } from './thread.js';
 import { ChatStageContext, CodeWalkthrough, isWalkthroughItem, type ChatStageHandle } from './walkthrough.js';
@@ -42,7 +43,8 @@ export interface AssistantPanelProps<M extends UIMessage, ITEM, OUT> {
   /** The chat before its first message: `ChatEmptyState`'s props (the
    * composer is added), or an element of its own. */
   empty: EmptyStateProps | ReactElement;
-  /** The history panel (the button shows only with one). */
+  /** The history panel (the button shows only with one). By default the
+   * user's saved chats, when `useAssistant` has `history`; `null` for none. */
   history?: ReactNode;
   /** What the outputs panel lists (the button shows only with it). */
   outputs?: { items: OUT[]; render: (item: OUT, index: number) => ReactNode; empty: ReactNode; title?: string };
@@ -76,7 +78,7 @@ export function AssistantPanel<M extends UIMessage, ITEM = unknown, OUT = never>
   Markdown: markdown,
   composer,
   empty,
-  history,
+  history = assistant.history.listed ? <AssistantHistory assistant={assistant} /> : undefined,
   outputs,
   stage,
   layout,

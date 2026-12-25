@@ -3,6 +3,7 @@ import { DefaultChatTransport, type FileUIPart, type UIMessage } from 'ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Walkthrough } from '@shared/schemas';
 import { toolMeta } from '@shared/tools-meta';
+import { currentChat, openChat } from './open-chat';
 import type { OnScreen } from './Walkthrough';
 
 export interface Mention {
@@ -52,12 +53,14 @@ export function suspendedIn(message: UIMessage | undefined) {
 /**
  * One lesson's chat: AI SDK UI's `useChat` against the Mastra route, with
  * the lesson, the editor's code and the forced tool on every request, the
- * thread loaded from Mastra memory, uploads, edit, answers that resume a
+ * thread loaded from Mastra memory (and past ones, from the history), uploads, edit, answers that resume a
  * suspended run, and the suggestions that follow a reply. On a phone
  * (`mobile`) a walkthrough takes the thread's place instead of widening the
  * chat.
  */
 export function useTutor({ lessonId, editorCode, mobile = false }: { lessonId: string; editorCode: string; mobile?: boolean }) {
+  const [threadId, setThreadId] = useState(() => currentChat(lessonId));
+  const [historyOpen, setHistoryOpen] = useState(false);
   const code = useRef(editorCode);
   code.current = editorCode;
   const [suggestions, setSuggestions] = useState<Suggestion[]>();
@@ -77,13 +80,13 @@ export function useTutor({ lessonId, editorCode, mobile = false }: { lessonId: s
         // Mastra keeps the thread: only the new message (or the answer) goes up.
         prepareSendMessagesRequest: ({ messages, body }) => {
           const { resume, ...rest } = (body ?? {}) as { resume?: object };
-          return { body: { lessonId, editorCode: code.current, onScreen: onScreen.current, ...rest, ...(resume ? { resume } : { message: messages.at(-1) }) } };
+          return { body: { threadId, lessonId, editorCode: code.current, onScreen: onScreen.current, ...rest, ...(resume ? { resume } : { message: messages.at(-1) }) } };
         },
       }),
-    [lessonId],
+    [threadId, lessonId],
   );
   const chat = useChat({
-    id: `lesson:${lessonId}`,
+    id: threadId,
     transport,
     onData: (part) => {
       if (part.type === 'data-suggestion') setSuggestions((part.data as { suggestions: Suggestion[] }).suggestions);
@@ -92,20 +95,23 @@ export function useTutor({ lessonId, editorCode, mobile = false }: { lessonId: s
   });
   const { messages, status, setMessages, sendMessage, addToolOutput, stop } = chat;
 
-  // The lesson's thread, as Mastra memory kept it.
+  // The thread, as Mastra memory kept it, unless a message was sent first.
+  const shown = useRef(messages);
+  shown.current = messages;
   useEffect(() => {
     let live = true;
-    void fetch(`/tutor/history?lessonId=${lessonId}`)
+    void fetch(`/tutor/history?threadId=${encodeURIComponent(threadId)}`)
       .then((response) => response.json())
       .then((body: { messages?: UIMessage[] }) => {
-        if (live && body.messages?.length && !chat.messages.length) setMessages(body.messages);
-      });
+        if (live && body.messages?.length && !shown.current.length) setMessages(body.messages);
+      })
+      .catch(() => undefined);
     return () => {
       live = false;
     };
-    // Once per lesson.
+    // Once per thread.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lessonId]);
+  }, [threadId]);
 
   const last = messages.at(-1);
   const suspended = last?.role === 'assistant' ? suspendedIn(last) : new Map<string, Suspended>();
@@ -175,11 +181,12 @@ export function useTutor({ lessonId, editorCode, mobile = false }: { lessonId: s
     return () => window.removeEventListener('keydown', onKey);
   }, [fullscreen]);
 
-  const newChat = async () => {
-    setStage(undefined);
-    await stop();
-    await fetch('/tutor/new-chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lessonId }) });
-    setMessages([]);
+  /** Leaves this chat for a past one, or a new one. */
+  const switchTo = (id?: string) => {
+    void stop();
+    closeStage();
+    setHistoryOpen(false);
+    setThreadId(openChat(lessonId, id));
     setSuggestions(undefined);
     setLastToolChoice(undefined);
     setError(undefined);
@@ -198,7 +205,11 @@ export function useTutor({ lessonId, editorCode, mobile = false }: { lessonId: s
     edit,
     answer,
     stop,
-    newChat,
+    lessonId,
+    threadId,
+    switchTo,
+    historyOpen,
+    setHistoryOpen,
     fullscreen,
     toggleFullscreen,
     stage,

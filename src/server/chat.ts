@@ -580,7 +580,8 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
         );
       } catch (error) {
         if (!(error instanceof ThreadConflictError) || attempt >= 3) throw error;
-        const latest = (options.threads.find ? await options.threads.find(fresh.id) : await options.threads.get(fresh.id, fresh.ownerId))!;
+        const latest = (options.threads.find ? await options.threads.find(fresh.id) : await options.threads.get(fresh.id, fresh.ownerId));
+        if (!latest) throw error; // deleted meanwhile: it stays deleted
         const ours = new Map(messages.map((message) => [message.id, message]));
         const theirs = latest.messages.map((message) => ours.get(message.id) ?? message);
         const known = new Set(theirs.map((message) => message.id));
@@ -1000,6 +1001,41 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
     return json(200, { mentions: await list({ user, page, request }) });
   }
 
+  /** GET `?context=<json>&limit=`: the user's own threads, latest first;
+   * with `context`, only those begun on that page. */
+  async function listThreads(request: Request): Promise<Response> {
+    if (!options.threads.list) throw new ChatError(404, "This server doesn't list conversations");
+    const user = await authenticate(request);
+    const query = new URL(request.url).searchParams;
+    const sent = query.get('context');
+    let context: string | undefined;
+    try {
+      // As a new thread stores what the client sent.
+      context = sent === null ? undefined : JSON.stringify(JSON.parse(sent));
+    } catch {
+      throw new ChatError(400, 'Send context as JSON');
+    }
+    const limit = Math.trunc(Number(query.get('limit') ?? 50));
+    return json(200, {
+      threads: await options.threads.list(user.id, { context, limit: Number.isFinite(limit) ? Math.min(Math.max(limit, 1), 200) : 50 }),
+    });
+  }
+
+  /** DELETE `?threadId=`: deletes one of the user's own threads. A reply
+   * still being written is stopped first, or it would save itself. */
+  async function deleteThread(request: Request): Promise<Response> {
+    const user = await authenticate(request);
+    const threadId = new URL(request.url).searchParams.get('threadId');
+    if (!threadId) throw new ChatError(400, 'Send a threadId');
+    if (await options.threads.get(threadId, user.id)) {
+      const active = await hub.active(threadId);
+      active?.abort.abort();
+      await active?.done;
+      if (await options.threads.delete(threadId, user.id)) return new Response(null, { status: 204 });
+    }
+    throw new ChatError(404, 'That conversation was not found');
+  }
+
   /** GET `?threadId=`, `?id=` or `?since=<ISO>&label=`: recorded turns,
    * for developers (`recorder.access`). */
   async function recordings(request: Request): Promise<Response> {
@@ -1057,6 +1093,13 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
       return json(200, { messages: messagesForClient(thread?.messages ?? []) });
     }),
 
+    /** GET `?context=<json>&limit=`: the user's conversations, latest first,
+     * as `{ threads: ThreadSummary[] }`. Needs a `ThreadStore` with `list`. */
+    threads: respond(listThreads),
+
+    /** DELETE `?threadId=`: deletes one of the user's own conversations. */
+    deleteThread: respond(deleteThread),
+
     /** POST `{ threadId, toolCallId, action, input }`: runs a tool's card
      * action against the call's stored output. Returns `{ result, output }`. */
     action: respond(runAction),
@@ -1094,16 +1137,17 @@ export function createChat<PAGE = undefined, CONTEXT = unknown>(
 
     /**
      * Every endpoint behind one handler, by the end of the path: `POST /`
-     * sends, `GET /` is history, then `/action`, `/upload`, `/file`,
-     * `/stream` and `/manifest`. Mount it once:
+     * sends, `GET /` is history, then `/threads` (list and
+     * delete), `/action`, `/upload`, `/file`, `/stream` and `/manifest`. Mount it once:
      * Hono `app.all('/api/chat/*', (c) => chat.fetch(c.req.raw))`,
      * Express `app.use('/api/chat', toNodeHandler(chat.fetch))`,
-     * Next `export const GET = chat.fetch, POST = chat.fetch`.
+     * Next `export const GET = chat.fetch, POST = chat.fetch, DELETE = chat.fetch`.
      */
     fetch: async (request: Request): Promise<Response> => {
       const path = new URL(request.url).pathname.replace(/\/+$/, '');
       const last = path.slice(path.lastIndexOf('/') + 1);
       const routes: Record<string, Record<string, (request: Request) => Promise<Response>>> = {
+        threads: { GET: endpoints.threads, DELETE: endpoints.deleteThread },
         action: { POST: endpoints.action },
         upload: { POST: endpoints.upload },
         file: { GET: endpoints.file },

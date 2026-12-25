@@ -1,10 +1,9 @@
 import { defineContext } from 'nitrolus';
 import { artifactTurn, createVisualTurnGuard } from 'nitrolus/artifacts';
-import { createChat, memoryAttachmentStore, memoryRecordingStore, type Pricing } from 'nitrolus/server';
+import { createChat, memoryAttachmentStore, memoryRecordingStore, memoryThreadStore, type Pricing } from 'nitrolus/server';
 import * as z from 'zod';
 import { LESSON_IDS, LESSONS, TABLE_NAMES, TABLES } from '../data/lessons';
 import { learnerSummary } from '../data/learners';
-import { listThreads, threads } from '../data/threads';
 import { chatModel } from '../llm/model';
 import { tools, type TutorContext } from './tools';
 
@@ -17,16 +16,14 @@ const PAGE_DEADLINE_MS = 240_000;
 const [input, cachedInput, output] = (process.env.OPENROUTER_PRICES ?? '').split(',').map(Number);
 const pricing: Pricing | undefined = Number.isFinite(input) && Number.isFinite(output) ? { input: input!, cachedInput, output: output! } : undefined;
 
-/** Who is asking. A real app reads its session here; null answers 401. */
-const authenticate = async () => ({ id: 'demo-user' });
-
 /** The chat endpoint: every route (`POST /`, `GET /` history, `/manifest`,
  * `/upload`, ...) is served by `chat.fetch`. It runs on nitrolus's own
  * single-pass loop; pass `{ engine: 'ai-sdk' }` to compare with the AI SDK's. */
 export function tutorChat({ engine = 'single-pass' }: { engine?: 'single-pass' | 'ai-sdk' } = {}) {
   return createChat({
     engine,
-    authenticate,
+    // A real app reads its session here; null answers 401.
+    authenticate: async () => ({ id: 'demo-user' }),
     // The page the learner is on, sent by `useAssistant({ context })` and
     // checked here before the turn starts.
     context: defineContext({
@@ -66,8 +63,9 @@ export function tutorChat({ engine = 'single-pass' }: { engine?: 'single-pass' |
       ]
         .filter(Boolean)
         .join('\n'),
-    // The conversations, kept in memory (data/threads.ts).
-    threads,
+    // The conversations, in memory: a restart clears them. A real app uses
+    // `postgresThreadStore`.
+    threads: memoryThreadStore(),
     // Every turn is kept (in memory here) with a tape of its model and tool
     // calls, so it can be replayed or kept as a check (`nitrolus eval`). A
     // real app lets only staff read them; this one is a local demo.
@@ -109,22 +107,3 @@ export function tutorChat({ engine = 'single-pass' }: { engine?: 'single-pass' |
 }
 
 export const chat = tutorChat();
-
-/** GET `?lessonId=`: the learner's past chats on a lesson, for the history
- * panel. Opening one loads its messages from `chat.history`. */
-export async function chatThreads(request: Request) {
-  const user = await authenticate();
-  const lessonId = new URL(request.url).searchParams.get('lessonId');
-  if (!lessonId) return Response.json({ error: 'Send a lessonId' }, { status: 400 });
-  return Response.json({ threads: listThreads(user.id, lessonId) });
-}
-
-/** DELETE `?threadId=`: deletes one of the learner's chats for good. */
-export async function deleteChatThread(request: Request) {
-  const user = await authenticate();
-  const threadId = new URL(request.url).searchParams.get('threadId');
-  if (!threadId) return Response.json({ error: 'Send a threadId' }, { status: 400 });
-  // Only the owner's: someone else's chat is "not found" too.
-  if (!(await threads.delete(threadId, user.id))) return Response.json({ error: 'That chat was not found' }, { status: 404 });
-  return new Response(null, { status: 204 });
-}

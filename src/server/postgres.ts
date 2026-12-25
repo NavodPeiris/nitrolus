@@ -1,6 +1,6 @@
 import type { UIMessage } from 'ai';
 import type { ContinuationState } from './human-tools.js';
-import { ThreadConflictError, type StoredThread, type ThreadStore } from './thread-store.js';
+import { ThreadConflictError, threadTitle, type StoredThread, type ThreadStore } from './thread-store.js';
 
 /** The one method the store needs. `pg`'s `Pool` and `Client`, PGlite and
  * most Postgres drivers have it. */
@@ -93,6 +93,29 @@ export function postgresThreadStore(
         if (!rows[0]) throw new ThreadConflictError(thread.id);
         return toThread(rows[0]);
       }
+      if (expected !== undefined) {
+        // Only an update: a thread deleted since then must not come back.
+        const { rows } = await db.query(
+          `update ${table} set
+             context = $3,
+             messages = $4::jsonb,
+             continuation = $5::jsonb,
+             version = version + 1,
+             updated_at = now()
+           where id = $1 and owner_id = $2 and version = $6::integer
+           returning *`,
+          [
+            thread.id,
+            thread.ownerId,
+            thread.context,
+            JSON.stringify(thread.messages),
+            thread.continuation === null ? null : JSON.stringify(thread.continuation),
+            expected,
+          ],
+        );
+        if (!rows[0]) throw new ThreadConflictError(thread.id);
+        return toThread(rows[0]);
+      }
       const { rows } = await db.query(
         `insert into ${table} as t (id, owner_id, context, messages, continuation)
          values ($1, $2, $3, $4::jsonb, $5::jsonb)
@@ -102,7 +125,7 @@ export function postgresThreadStore(
            continuation = excluded.continuation,
            version = t.version + 1,
            updated_at = now()
-         where t.owner_id = excluded.owner_id and ($6::integer is null or t.version = $6::integer)
+         where t.owner_id = excluded.owner_id
          returning *`,
         [
           thread.id,
@@ -110,13 +133,9 @@ export function postgresThreadStore(
           thread.context,
           JSON.stringify(thread.messages),
           thread.continuation === null ? null : JSON.stringify(thread.continuation),
-          expected ?? null,
         ],
       );
-      if (!rows[0]) {
-        if (expected !== undefined) throw new ThreadConflictError(thread.id);
-        throw new Error('Thread belongs to another user');
-      }
+      if (!rows[0]) throw new Error('Thread belongs to another user');
       return toThread(rows[0]);
     },
 
@@ -126,6 +145,26 @@ export function postgresThreadStore(
         [id, ownerId],
       );
       return rows.length > 0;
+    },
+
+    async list(ownerId, { context, limit = 50 } = {}) {
+      const { rows } = await db.query(
+        // The first user message's texts only: threads can be large.
+        `select id, updated_at, jsonb_path_query_array(
+           jsonb_path_query_first(messages, '$[*] ? (@.role == "user")'),
+           '$.parts[*] ? (@.type == "text").text'
+         ) as texts
+         from ${table}
+         where owner_id = $1 and ($2::text is null or context = $2::text)
+         order by updated_at desc
+         limit $3::integer`,
+        [ownerId, context ?? null, limit],
+      );
+      return rows.map((row: { id: string; updated_at: Date | string; texts: string[] | string | null }) => ({
+        id: row.id,
+        title: threadTitle(row.texts === null ? null : parse(row.texts)),
+        updatedAt: new Date(row.updated_at).toISOString(),
+      }));
     },
 
     async takeContinuation(id, ownerId) {

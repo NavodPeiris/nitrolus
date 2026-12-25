@@ -5,7 +5,6 @@ import {
   convertToolsToVercelAITools,
   CopilotRuntime,
   createCopilotRuntimeHandler,
-  InMemoryAgentRunner,
 } from '@copilotkit/runtime/v2';
 import { stepCountIs, streamText, type ModelMessage, type ToolSet } from 'ai';
 import * as z from 'zod';
@@ -13,6 +12,7 @@ import { LESSON_IDS, LESSONS } from '../data/lessons';
 import { learnerSummary } from '../data/learners';
 import { chatModel } from '../llm/model';
 import { findUpload } from '../data/uploads';
+import { runner } from './threads';
 import { serverTools } from './tools';
 
 type RunAgentInput = BuiltInAgentFactoryContext['input'];
@@ -174,7 +174,7 @@ const tutor = new BuiltInAgent({
 
 const runtime = new CopilotRuntime({
   agents: { default: tutor },
-  runner: new InMemoryAgentRunner(),
+  runner,
   // A real app reads its session; threads then belong to that user.
   identifyUser: () => USER,
 });

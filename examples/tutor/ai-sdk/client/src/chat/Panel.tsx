@@ -5,7 +5,9 @@ import type { Walkthrough } from '@server/assistant/schemas';
 import type { TutorMessage } from '@server/assistant/chat';
 import { COMMANDS, QUESTION_TOOLS, type IconName, type Mention, type Suggestion, type Tone } from '@shared/tools';
 import { Composer, emptyDraft, type Draft } from './Composer';
+import { History } from './History';
 import { Avatar, Icon } from './icons';
+import { currentChat, openChat } from './open-chat';
 import { Launcher, Sheet } from './Sheet';
 import { Thread } from './Thread';
 import { CodeWalkthrough, StageContext, type StageHandle, type WalkthroughView } from './Walkthrough';
@@ -34,34 +36,35 @@ interface Live {
   walkthrough?: WalkthroughView;
 }
 
-/** One `Chat` per lesson, kept while the page is open, so switching
- * lessons switches conversations (and a reply keeps streaming meanwhile). */
+/** One `Chat` per conversation, kept while the page is open, so switching
+ * lessons or chats switches conversations (and a reply keeps streaming
+ * meanwhile). */
 const chats = new Map<string, { chat: Chat<TutorMessage>; live: Live }>();
-function chatFor(lessonId: string) {
-  let entry = chats.get(lessonId);
+function chatFor(lessonId: string, threadId: string) {
+  let entry = chats.get(threadId);
   if (entry) return entry;
   const live: Live = { code: '' };
   const chat = new Chat<TutorMessage>({
-    id: `lesson:${lessonId}`,
+    id: threadId,
     transport: new DefaultChatTransport({
       api: '/api/chat',
       // History lives on the server: send only the new message (or the
       // answered reply), the page context, the editor's code and a forced tool.
       prepareSendMessagesRequest: ({ messages, body }) => ({
-        body: { message: messages.at(-1), lessonId, code: live.code, walkthrough: live.walkthrough, toolChoice: body?.toolChoice },
+        body: { message: messages.at(-1), threadId, lessonId, code: live.code, walkthrough: live.walkthrough, toolChoice: body?.toolChoice },
       }),
     }),
     sendAutomaticallyWhen: answeredQuestions,
   });
-  // What the server kept of this lesson's conversation.
-  void fetch(`/api/chat?lessonId=${encodeURIComponent(lessonId)}`)
+  // What the server kept of this conversation.
+  void fetch(`/api/chat?threadId=${encodeURIComponent(threadId)}`)
     .then((r) => (r.ok ? r.json() : []))
     .then((messages: TutorMessage[]) => {
       if (!chat.messages.length && messages.length) chat.messages = messages;
     })
     .catch(() => undefined);
   entry = { chat, live };
-  chats.set(lessonId, entry);
+  chats.set(threadId, entry);
   return entry;
 }
 
@@ -91,9 +94,11 @@ export function Tutor({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const entry = chatFor(lessonId);
+  const [threadId, setThreadId] = useState(() => currentChat(lessonId));
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const entry = chatFor(lessonId, threadId);
   entry.live.code = code;
-  const { messages, status, sendMessage, addToolOutput, stop, setMessages, error } = useChat<TutorMessage>({ chat: entry.chat });
+  const { messages, status, sendMessage, addToolOutput, stop, error } = useChat<TutorMessage>({ chat: entry.chat });
   const [draft, setDraftState] = useState<Draft>(emptyDraft);
   const setDraft = (update: (d: Draft) => Draft) => setDraftState(update);
   const [fullscreen, setFullscreen] = useState(false);
@@ -171,13 +176,26 @@ export function Tutor({
     setDraftState(emptyDraft());
     send(text, { toolChoice: command?.name, files: uploaded.length ? uploaded : undefined, mentions });
   };
-  const newChat = async () => {
-    await stop();
-    await fetch(`/api/chat?lessonId=${encodeURIComponent(lessonId)}`, { method: 'DELETE' });
-    setMessages([]);
+  /** Opens a past chat, or a new one. */
+  const switchTo = (id?: string) => {
+    setThreadId(openChat(lessonId, id));
+    setHistoryOpen(false);
     closeStage();
     setDraftState(emptyDraft());
     setNotice(undefined);
+    setLastToolChoice(undefined);
+  };
+  const newChat = () => {
+    void stop();
+    switchTo();
+  };
+  const onDeleted = (id: string) => {
+    // It may still be streaming from an earlier visit.
+    void chats.get(id)?.chat.stop();
+    chats.delete(id);
+    if (id !== threadId) return;
+    switchTo();
+    setHistoryOpen(true);
   };
   const pickSuggestion = (s: Suggestion) => send(s.label, { toolChoice: s.toolChoice });
 
@@ -211,14 +229,26 @@ export function Tutor({
           </span>
         </div>
         <div className="nl-header-actions">
-          {headerButton('New chat', 'new-chat', () => void newChat())}
+          {headerButton('Chat history', 'history', () => setHistoryOpen((shown) => !shown))}
+          {headerButton('New chat', 'new-chat', newChat)}
           {!mobile && headerButton(fullscreen ? 'Exit full screen' : 'Enter full screen', fullscreen ? 'minimize' : 'maximize', toggleFullscreen)}
           {headerButton('Close', 'close', close)}
         </div>
       </div>
       <div className="nl-chat-shell-content" data-staged={stage ? true : undefined}>
         <div className="nl-chat-shell-thread" data-staged={stage ? true : undefined} data-mobile={mobile || undefined}>
-          <div className="nl-chat-shell-thread-body">
+          {historyOpen && (
+            <History
+              lessonId={lessonId}
+              activeId={threadId}
+              activeBusy={busy}
+              onSelect={(id) => (id === threadId ? setHistoryOpen(false) : switchTo(id))}
+              onDeleted={onDeleted}
+              onClose={() => setHistoryOpen(false)}
+            />
+          )}
+          {/* Hidden, not unmounted, so the thread keeps its place. */}
+          <div className="nl-chat-shell-thread-body" hidden={historyOpen}>
             <div className="nl-chat-shell-conversation">
               {messages.length > 0 ? (
                 <>

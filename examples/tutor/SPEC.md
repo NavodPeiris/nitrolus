@@ -41,7 +41,7 @@ second terminal, and open http://localhost:5734.
 ### The panel (right side of the page)
 
 - **Header:** a round violet "spark" avatar beside "SQL tutor"; buttons for
-  new chat and fullscreen. Fullscreen covers the whole viewport, with the
+  chat history, new chat and fullscreen. Fullscreen covers the whole viewport, with the
   thread centred at 48rem.
 - **Empty state:** a large avatar with a glow behind it, "Stuck on a query?",
   "I can see your editor.", and four tiles with icons, each sending its label
@@ -78,6 +78,9 @@ second terminal, and open http://localhost:5734.
     Explain my query (plain text);
   - Send (a violet key) and Stop while streaming.
 - Each lesson keeps its own conversation; switching lessons switches chats.
+- **Chat history:** a clock button in the header lists the lesson's past
+  chats, newest first, titled by their first message. A chat can be reopened
+  and continued, or deleted after a confirmation. New chat keeps the old one.
 - **Code walkthroughs** (`code-walkthrough`) are not pages: the chat model
   writes a structured walkthrough (title, language, code, 2 to 8 steps, each
   with the lines it runs, a label, a note, and the data after it with the
@@ -92,6 +95,7 @@ second terminal, and open http://localhost:5734.
   ("Interactive artifact · Revision N") that opens the page in a modal
   dialog, in a sandboxed iframe.
 - Dark and light themes follow the system, as in the reference.
+- **Not needed:** the reference's developer inspector (`AssistantInspector`).
 
 ### The server
 
@@ -103,7 +107,8 @@ second terminal, and open http://localhost:5734.
 - The system prompt and its rules: copy them from `nitrolus/server/chat.ts`
   (including the learner summary from `learners.ts`).
 - Suggestions after each reply (above).
-- Threads persist per lesson for the session (memory is fine).
+- Threads persist for the server's life, in memory: many per lesson, with a
+  list and a delete for the history.
 - Uploads: images only, checked, stored in memory, served back.
 
 ### The tools (21)

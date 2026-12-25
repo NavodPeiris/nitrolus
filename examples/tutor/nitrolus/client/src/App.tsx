@@ -6,7 +6,6 @@ import { createTanStackMarkdownHighlighter } from '@tanstack/highlight/markdown'
 import { artifactCard } from 'nitrolus/artifacts/react';
 import type { ToolRenderer } from 'nitrolus/react';
 import { AssistantInspector, AssistantLauncher, AssistantPanel, AssistantSheet, KitIcon, Markdown, type ChatStarter } from 'nitrolus/ui';
-import { History } from './History';
 import { manifest } from './tools.gen';
 
 /** Replies as markdown with SQL coloured; defined once, outside render. */
@@ -63,6 +62,7 @@ function Tutor({ lessonId, mobile, open, onOpenChange }: { lessonId: string; mob
     tools: manifest, // built-in cards, `/rows`, answers continue the turn
     attachments: ATTACHMENTS, // images upload to the server before the turn
     mentions: 'server', // what `@` offers comes from the server's mentions.list
+    history: 'page', // lists this lesson's saved chats, to reopen or delete
     mobile, // a walkthrough takes the thread's place instead of opening beside it
   });
   const panel = {
@@ -70,22 +70,6 @@ function Tutor({ lessonId, mobile, open, onOpenChange }: { lessonId: string; mob
     brand: 'SQL tutor',
     Markdown: ReplyText,
     renderers: RENDERERS,
-    history: (
-      <History
-        lessonId={lessonId}
-        activeId={assistant.chatId}
-        onClose={assistant.history.close}
-        // A reply still being written would save its chat again.
-        activeBusy={assistant.isStreaming}
-        onDeleted={(id) => {
-          if (id !== assistant.chatId) return;
-          assistant.newChat(); // closes the history, so open it again
-          assistant.history.toggle();
-        }}
-        // The open chat is already on screen (and may be mid-reply).
-        onSelect={(id) => (id === assistant.chatId ? assistant.history.close() : void assistant.history.select(id))}
-      />
-    ),
     empty: {
       title: 'Stuck on a query?',
       subtitle: 'I can see your editor.',

@@ -7,12 +7,13 @@ import {
   type FetchWrapper,
   type StreamChunk,
 } from '@tanstack/ai';
-import { memoryPersistence, reconstructChat, withPersistence } from '@tanstack/ai-persistence';
+import { reconstructChat, withPersistence } from '@tanstack/ai-persistence';
 import * as z from 'zod';
 import type { Suggestion } from '../shared/catalog';
 import { walkthroughViewSchema, type WalkthroughView } from '../shared/schemas';
 import { LESSON_IDS, LESSONS, TABLE_NAMES, type LessonId } from '../data/lessons';
 import { learnerSummary } from '../data/learners';
+import { deleteThread, listThreads, persistence, wasDeleted } from '../data/threads';
 import { fileAt, serveFile, upload } from '../data/uploads';
 import { chatAdapter } from '../llm/model';
 import { pagesApi } from './pages';
@@ -20,9 +21,6 @@ import { TOOL_NAMES, tools, type TutorContext } from './tools';
 
 /** A real app reads its session here. */
 const USER = 'demo-user';
-
-/** Threads, runs and pending questions, kept for the server's life. */
-const persistence = memoryPersistence();
 
 /** What the page sends with every request (`fetchServerSentEvents`'s body):
  * the lesson it's on and the editor's code; with a send, a tool to force. */
@@ -137,11 +135,21 @@ async function* withSuggestions(stream: AsyncIterable<StreamChunk>): AsyncIterab
 }
 
 /** The `/api/chat` handlers, each a Fetch handler (routes/chat.ts mounts
- * them): the turn, the stored thread, uploads and files. */
+ * them): the turn, the stored thread, past chats, uploads and files. */
 export const chatApi = {
   turn,
   // One user here; a real app checks the thread is theirs.
   thread: (request: Request) => reconstructChat(persistence, request, { authorize: (threadId) => threadId.startsWith('lesson:') }),
+  /** `?lessonId=`: the past chats on a lesson. */
+  threads: (request: Request) => {
+    const lessonId = new URL(request.url).searchParams.get('lessonId');
+    return lessonId ? Response.json({ threads: listThreads(lessonId) }) : Response.json({ error: 'Send a lessonId' }, { status: 400 });
+  },
+  /** `?threadId=`: deletes one. */
+  deleteThread: (request: Request) =>
+    deleteThread(new URL(request.url).searchParams.get('threadId') ?? '')
+      ? new Response(null, { status: 204 })
+      : Response.json({ error: 'That chat was not found' }, { status: 404 }),
   upload: (request: Request) => upload(request, USER),
   file: (request: Request) => serveFile(request, USER),
 };
@@ -154,6 +162,7 @@ async function turn(request: Request): Promise<Response> {
   const { lessonId, code, toolChoice, walkthrough } = page.data;
   // Each lesson has its own threads.
   if (!params.threadId.startsWith(`lesson:${lessonId}:`)) return Response.json({ error: 'Wrong thread' }, { status: 400 });
+  if (wasDeleted(params.threadId)) return Response.json({ error: 'That chat was deleted' }, { status: 404 });
   if (!imagesAreOurs(params.messages as never)) return Response.json({ error: 'Unknown attachment' }, { status: 400 });
   const forced = toolChoice && TOOL_NAMES.has(toolChoice) ? toolChoice : undefined;
 

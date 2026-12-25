@@ -10,7 +10,7 @@ import { shouldContinueAfterHumanTools } from '../client/chat-state.js';
 import { getChatReadables } from '../client/readables.js';
 import type { Manifest } from '../core/manifest.js';
 import { chatTitle, readSuggestions, type ChatSuggestion } from '../client/suggestions.js';
-import { chatTransport, loadHistory, loadMentions, type ChatTransportOptions } from '../client/transport.js';
+import { chatTransport, deleteThread, loadHistory, loadMentions, loadThreads, type ChatTransportOptions, type ThreadSummary } from '../client/transport.js';
 import { useAssistantChat, type AssistantChatOptions, type AssistantFailure } from './assistant.js';
 import { INPUT_COLLECTION_TOOL_NAMES } from '../builtins/tools.js';
 import type { ComposerCommand, ComposerMention } from './composer-input.js';
@@ -74,6 +74,10 @@ export interface AssistantOptions<M extends UIMessage>
   /** The conversation to start with, its title, or a chat id to resume (its
    * messages load from the server in `thread` mode). */
   initial?: { messages?: M[]; title?: string; chatId?: string };
+  /** Adds a history panel of the user's saved chats, from `createChat`:
+   * `page` lists those begun with the same `context`, `all` every one.
+   * Off by default. */
+  history?: 'page' | 'all';
   /** Keeps the conversation when the panel remounts (default true). */
   persist?: boolean;
   /** A phone layout: a staged result takes the thread's place. */
@@ -399,6 +403,9 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
     }
   };
 
+  /** The listed chats' titles, for the one that's opened. */
+  const listedTitles = useRef(new Map<string, string | null>());
+
   // A chat resumed by id loads what the server kept of it.
   useEffect(() => {
     const id = initial.chatId;
@@ -473,12 +480,36 @@ export function useAssistant<M extends UIMessage = UIMessage, ITEM = unknown>(op
         session.setShowHistory((open) => !open);
       },
       close: () => session.setShowHistory(false),
+      /** The server lists the user's chats (the `history` option). */
+      listed: !!options.history,
+      /** The user's saved chats, latest first: this page's, or all. */
+      list: async (signal?: AbortSignal): Promise<ThreadSummary[]> => {
+        const { api, history, context } = latest.current;
+        const found = await loadThreads(
+          api,
+          { headers: await headers(), signal, ...(history !== 'all' && { context: context?.() ?? null }) },
+          requests.fetch,
+        );
+        listedTitles.current = new Map(found.map((thread) => [thread.id, thread.title]));
+        return found;
+      },
+      /** Deletes a saved chat for good. If it's the open one, a new chat
+       * takes its place and the history stays open. */
+      remove: async (id: string) => {
+        await deleteThread(latest.current.api, id, { headers: await headers() }, requests.fetch);
+        if (id !== chatId) return;
+        abortClientTools();
+        void chat.stop();
+        resetPanel();
+        session.newChat();
+        session.setShowHistory(true);
+      },
       /** Opens a saved conversation: its messages, or its id to load them
        * from the server (`thread` mode). */
       select: async (conversation: Conversation<M> | string) => {
         if (typeof conversation !== 'string') return show(conversation);
         const loaded = await fromServer(conversation);
-        if (loaded) show({ id: conversation, title: null, messages: loaded });
+        if (loaded) show({ id: conversation, title: listedTitles.current.get(conversation) ?? null, messages: loaded });
       },
     },
     outputs: {

@@ -1,7 +1,7 @@
 import type { UIMessage, UIMessageChunk } from 'ai';
 import type { ContinuationState } from './human-tools.js';
 import { encodeChunk, memoryRunHub, type LiveRun, type RunHub } from './hub.js';
-import { ThreadConflictError, type StoredThread, type ThreadStore } from './thread-store.js';
+import { firstTexts, ThreadConflictError, threadTitle, type StoredThread, type ThreadStore, type ThreadSummary } from './thread-store.js';
 
 /**
  * The Redis commands nitrolus uses. `ioredisPort` and `nodeRedisPort` make
@@ -86,6 +86,8 @@ if ARGV[5] ~= '' then
   redis.call('EXPIRE', KEYS[1], ARGV[5]) redis.call('EXPIRE', KEYS[2], ARGV[5])
   if ARGV[4] ~= '' then redis.call('EXPIRE', KEYS[3], ARGV[5]) end
 end
+redis.call('HSET', KEYS[4], ARGV[6], ARGV[7])
+if ARGV[5] ~= '' then redis.call('EXPIRE', KEYS[4], ARGV[5]) end
 return v + 1`;
 
 const TAKE_CONTINUATION = `
@@ -100,6 +102,18 @@ const DELETE_THREAD = `
 local owner = redis.call('HGET', KEYS[2], 'ownerId')
 if owner ~= ARGV[1] then return 0 end
 redis.call('DEL', KEYS[1], KEYS[2], KEYS[3])
+redis.call('HDEL', KEYS[4], ARGV[2])
+return 1`;
+
+/** An owner's index: each thread's id and summary, in turn. */
+const LIST_THREADS = `
+return redis.call('HGETALL', KEYS[1])`;
+
+/** Drops index entries of expired threads, unless saved again since. */
+const FORGET_THREADS = `
+for i = 1, #ARGV, 2 do
+  if redis.call('HGET', KEYS[1], ARGV[i]) == ARGV[i + 1] then redis.call('HDEL', KEYS[1], ARGV[i]) end
+end
 return 1`;
 
 const READ_THREAD = `
@@ -115,9 +129,11 @@ export interface RedisThreadStoreOptions {
 /**
  * Threads in Redis: each save checks the version atomically, so two tabs
  * can't overwrite each other, and a question's continuation is taken once.
+ * Each owner has an index for `list`; a thread joins it when it's saved.
  */
 export function redisThreadStore(redis: RedisPort, { prefix = 'nitrolus:', ttlSeconds }: RedisThreadStoreOptions = {}): ThreadStore {
   const keys = (id: string) => [`${prefix}thread:${id}:version`, `${prefix}thread:${id}`, `${prefix}thread:${id}:continuation`];
+  const indexKey = (ownerId: string) => `${prefix}threads:${ownerId}`;
   const read = async (id: string): Promise<StoredThread | undefined> => {
     const [version, ownerId, body, continuation] = (await redis.eval(READ_THREAD, keys(id), [])) as (string | null | false)[];
     if (!body || !ownerId) return undefined;
@@ -132,12 +148,14 @@ export function redisThreadStore(redis: RedisPort, { prefix = 'nitrolus:', ttlSe
     find: read,
     async save(thread, options) {
       const result = Number(
-        await redis.eval(SAVE_THREAD, keys(thread.id), [
+        await redis.eval(SAVE_THREAD, [...keys(thread.id), indexKey(thread.ownerId)], [
           options?.expectedVersion === undefined ? '' : String(options.expectedVersion),
           thread.ownerId,
           JSON.stringify({ context: thread.context, messages: thread.messages }),
           thread.continuation ? JSON.stringify(thread.continuation) : '',
           ttlSeconds ? String(ttlSeconds) : '',
+          thread.id,
+          JSON.stringify({ title: threadTitle(firstTexts(thread.messages)), context: thread.context, updatedAt: new Date().toISOString() }),
         ]),
       );
       if (result === -2) throw new Error('Thread belongs to another user');
@@ -145,7 +163,21 @@ export function redisThreadStore(redis: RedisPort, { prefix = 'nitrolus:', ttlSe
       return { ...structuredClone(thread), version: result };
     },
     async delete(id, ownerId) {
-      return Number(await redis.eval(DELETE_THREAD, keys(id), [ownerId])) === 1;
+      return Number(await redis.eval(DELETE_THREAD, [...keys(id), indexKey(ownerId)], [ownerId, id])) === 1;
+    },
+    async list(ownerId, { context, limit = 50 } = {}) {
+      const index = ((await redis.eval(LIST_THREADS, [indexKey(ownerId)], [])) ?? []) as string[];
+      const oldest = ttlSeconds ? Date.now() - ttlSeconds * 1000 : 0;
+      const found: ThreadSummary[] = [];
+      const expired: string[] = [];
+      for (let i = 0; i < index.length; i += 2) {
+        const [id, entry] = [index[i]!, index[i + 1]!];
+        const saved = JSON.parse(entry) as Omit<ThreadSummary, 'id'> & { context: string };
+        if (Date.parse(saved.updatedAt) < oldest) expired.push(id, entry);
+        else if (context === undefined || saved.context === context) found.push({ id, title: saved.title, updatedAt: saved.updatedAt });
+      }
+      if (expired.length) await redis.eval(FORGET_THREADS, [indexKey(ownerId)], expired);
+      return found.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit);
     },
     async takeContinuation(id, ownerId) {
       const value = await redis.eval(TAKE_CONTINUATION, keys(id), [ownerId]);
@@ -395,12 +427,18 @@ export function memoryRedisPort(): RedisPort {
       channels.get(channel)!.add(listener);
       return async () => void channels.get(channel)?.delete(listener);
     },
-    async eval(script, [versionKey, bodyKey, continuationKey], args) {
+    async eval(script, [versionKey, bodyKey, continuationKey, ownerKey], args) {
+      if (script === LIST_THREADS) return [...(hashes.get(versionKey!) ?? [])].flat();
+      if (script === FORGET_THREADS) {
+        const index = hashes.get(versionKey!);
+        for (let i = 0; i < args.length; i += 2) if (index?.get(args[i]!) === args[i + 1]) index!.delete(args[i]!);
+        return 1;
+      }
       const hash = hashes.get(bodyKey!) ?? new Map<string, string>();
       const owner = hash.get('ownerId');
       if (script === READ_THREAD) return [values.get(versionKey!) ?? null, owner ?? null, hash.get('body') ?? null, values.get(continuationKey!) ?? null];
       if (script === SAVE_THREAD) {
-        const [expected, ownerId, body, continuation] = args;
+        const [expected, ownerId, body, continuation, , id, summary] = args;
         const version = Number(values.get(versionKey!) ?? 0);
         if (owner && owner !== ownerId) return -2;
         if (expected !== '' && version !== Number(expected)) return -1;
@@ -408,6 +446,7 @@ export function memoryRedisPort(): RedisPort {
         hashes.set(bodyKey!, new Map([['ownerId', ownerId!], ['body', body!]]));
         if (continuation) values.set(continuationKey!, continuation);
         else values.delete(continuationKey!);
+        hashes.set(ownerKey!, (hashes.get(ownerKey!) ?? new Map<string, string>()).set(id!, summary!));
         return version + 1;
       }
       if (script === TAKE_CONTINUATION) {
@@ -420,6 +459,7 @@ export function memoryRedisPort(): RedisPort {
       if (script === DELETE_THREAD) {
         if (owner !== args[0]) return 0;
         [versionKey!, bodyKey!, continuationKey!].forEach(del);
+        hashes.get(ownerKey!)?.delete(args[1]!);
         return 1;
       }
       throw new Error('memoryRedisPort runs only nitrolus scripts');

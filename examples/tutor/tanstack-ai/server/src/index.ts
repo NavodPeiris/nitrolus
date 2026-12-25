@@ -22,6 +22,16 @@ app.get('/api/chat', async (req: Request, res: Response) => {
   await serveFetch(chatApi.thread)(req, res);
 });
 
+// ?lessonId=: the past chats on a lesson, for the history panel.
+app.get('/api/chat/threads', async (req: Request, res: Response) => {
+  await serveFetch(chatApi.threads)(req, res);
+});
+
+// ?threadId=: deletes a past chat.
+app.delete('/api/chat/threads', async (req: Request, res: Response) => {
+  await serveFetch(chatApi.deleteThread)(req, res);
+});
+
 // Attaches an image (the file is the body).
 app.post('/api/chat/upload', async (req: Request, res: Response) => {
   await serveFetch(chatApi.upload)(req, res);

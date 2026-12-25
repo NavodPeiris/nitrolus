@@ -11,6 +11,9 @@ versions are pinned exactly and were published at least two weeks ago
 
 ## Lines of code I wrote
 
+These counts are from before chat history was added; `../COMPARISON.md` has
+the totals with it.
+
 How I counted: `wc -l` gives the total lines. Code lines leave out blank
 lines and lines that are only comments (lines starting with `//`, `/*` or
 `*`). Not counted, because they are shared and copied unchanged:
@@ -63,7 +66,7 @@ tool descriptions and logic, which both apps have.
 | Suggestions after each reply | Data parts (`data-suggestion`) | Writing the part before `finish` (reading the stream by hand with `sendFinish: false`); the chip row |
 | `@` mentions on the message | Message `metadata`, `validateUIMessages({ metadataSchema })` | The `@` menu and chips; the `<attached_items>` note for the model |
 | Editor code and lesson context | Custom request body (`prepareSendMessagesRequest`) | zod check of `lessonId` → title; `<page_state>` block put at the start of the latest user message, not stored |
-| Threads per lesson, on the server | Persistence pattern: `originalMessages`, `onEnd`, `createIdGenerator`, sending only the last message, `validateUIMessages` | In-memory store; edit in place (truncate on a repeated id); history load; new chat (`DELETE`); one `Chat` instance per lesson on the client |
+| Threads per lesson, on the server | Persistence pattern: `originalMessages`, `onEnd`, `createIdGenerator`, sending only the last message, `validateUIMessages` | In-memory store; edit in place (truncate on a repeated id); history load; listing and deleting chats, and the history panel; one `Chat` instance per conversation on the client |
 | Image attachments | File UI parts; `convertToModelMessages` turns data URLs into model file parts | Upload route, MIME and magic-byte checks, ownership check at turn time, rewriting the file URL to bytes for the model |
 | Edit last message in place | `sendMessage({ text, messageId })` | Edit box UI; server-side truncation |
 | Stop | `stop()` aborts the fetch; `abortSignal` on `streamText` | Wiring `res.close` to an `AbortSignal` in the Node adapter |
@@ -103,7 +106,7 @@ tool descriptions and logic, which both apps have.
   on and refuses the send on the server. Mine also refuses on the server
   (409), and it disables the box until the question is answered.
 - **Not in the spec, left out:** voice input, pasted-snippet cards, the
-  request inspector, the history and outputs panels, resuming a stream after
+  request inspector, the outputs panel, resuming a stream after
   a reload, and re-checking an image's bytes when a turn uses it (it is
   checked at upload; the turn only checks that it exists and belongs to the
   user).

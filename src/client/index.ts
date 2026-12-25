@@ -14,11 +14,14 @@ export {
   chatTransport,
   loadHistory,
   loadMentions,
+  loadThreads,
+  deleteThread,
   threadEvents,
   toolActions,
   chatAttachments,
   uploadAttachment,
   type ChatTransportOptions,
+  type ThreadSummary,
 } from './transport.js';
 export { labelFor, toolStatus, type ToolStatus } from '../core/status.js';
 export { SharedChat, SharedChatState, subscribeToChat, type ChatSnapshot } from './chat-store.js';

@@ -6,7 +6,8 @@ rebuild was done from that stack's own docs, without importing any Nitrolus
 code. The lesson data, the PGlite query runner, the page around the chat
 and the stylesheet were shared and copied unchanged, so the comparison is
 about the agent, the tools, the stream and the chat UI. The chat that opens
-and closes and the phone sheet came later, in all five. So did the split
+and closes, the phone sheet and the chat history came later, in all five.
+So did the split
 into a `client/` (React and Vite, port 5734) and a `server/` (Express, port
 3000), each with its own `package.json`; every server's routes are written
 on `app` in `server/src/index.ts`.
@@ -27,30 +28,37 @@ and HTML file `vite build` writes, as Vite reports it.
 
 | | Nitrolus | Mastra | CopilotKit | AI SDK | TanStack AI |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Lines of code** | **610** | 3,114 | 3,107 | 3,406 | 3,095 |
-| vs Nitrolus | 1× | 5.1× | 5.1× | 5.6× | 5.1× |
-| Client | 145 | 2,085 | 2,519 | 2,285 | 2,161 |
-| Server | 465 | 1,029 | 588 | 1,121 | 934 |
-| Files | 9 | 25 | 24 | 25 | 23 |
+| **Lines of code** | **617** | 3,303 | 3,339 | 3,613 | 3,299 |
+| vs Nitrolus | 1× | 5.4× | 5.4× | 5.9× | 5.3× |
+| Client | 146 | 2,246 | 2,700 | 2,450 | 2,312 |
+| Server | 471 | 1,057 | 639 | 1,163 | 987 |
+| Files | 9 | 26 | 26 | 27 | 24 |
 | Direct dependencies | 17 | 22 | 19 | 18 | 19 |
 | Installed packages | 116 | 477 | 765 | 134 | 121 |
-| Client bundle (gzip) | 172 KB | 154 KB | 3,798 KB | 148 KB | 188 KB |
+| Client bundle (gzip) | 174 KB | 155 KB | 3,799 KB | 150 KB | 189 KB |
+
+Counted in December 2026, with chat history in all five. Before it, in
+November, Nitrolus took 610 lines and the rebuilds 3,095 to 3,406 (5.1 to 5.6
+times as many). At first the Nitrolus app wrote its own history too, and took
+801 lines; that code then moved into the library, where any app turns it on
+with one option. The library's own code isn't counted here, for any stack.
 
 Each app except CopilotKit builds into one script and one stylesheet, so
 the page loads all of it. CopilotKit splits its bundle: the page loads about
 810 KB up front, and the rest (a syntax highlighter's languages and
 engine, KaTeX and more) loads only when it's needed.
 
-Most of Nitrolus's 610 lines are the 21 tool definitions (289 in
+The biggest part of Nitrolus's 617 lines is the 21 tool definitions (289 in
 `server/src/assistant/tools.ts`), which every stack needs in some form. The
-chat itself is about 120 lines of server code (78 setting up the chat in
-`assistant/chat.ts`, 43 of Express routes in `index.ts`) and about 120 of
-client code, which includes opening and closing the chat and the phone
-sheet.
+chat itself is about 130 lines of server code (78 in `assistant/chat.ts`, 49
+of Express routes in `index.ts`) and 113 of client code in `App.tsx`, which
+includes opening and closing the chat and the phone sheet. Chat history is one
+option there and two of the routes.
 
 ## Where the other stacks' code went
 
-Every rebuild spent about three quarters of its code on the chat UI. None of
+Every rebuild spent between two thirds and four fifths of its code on the
+client, nearly all of it chat UI. None of
 the four ships chat components that produce this experience, and none lets
 a tool carry how it shows (its labels, whether it's a line or a card, its
 `/` command, its icon), so each wrote a table for that next to the tools.
@@ -85,19 +93,26 @@ Built by hand in every rebuild, and included with Nitrolus:
   walkthrough plays in the thread's place. Nitrolus ships it as
   `AssistantSheet` and `AssistantLauncher`; the tutor adds about 20 lines.
   Each rebuild wrote 160 to 180.
+- **Chat history:** the panel of past chats, reopening one, deleting one after
+  a confirmation, and the endpoints behind it. Nitrolus ships it as
+  `useAssistant({ history: 'page' })` and `createChat`'s `threads` and
+  `deleteThread`. Each rebuild took 190 to 230 lines, with a panel copied from
+  the Nitrolus app's first version.
 
 Stack-specific friction the rebuilds reported:
 
 - **Mastra:** tools have no display metadata; no client helper to resume a
   suspended tool after the user answers; the ready-made chat route passes
   the request body into the agent's options, so it needed its own route;
-  threads are kept in memory, so every server restart loses them.
+  threads are kept in memory, so every server restart loses them. Its memory
+  can list and delete threads, so history needed the least server code.
 - **CopilotKit:** `CopilotChat` can't produce this markup, so the panel is
-  headless (about 2,300 lines); the built-in agent's classic mode couldn't
+  headless (about 2,600 lines); the built-in agent's classic mode couldn't
   give per-turn prompts or a first-step-only forced tool, so it uses factory
   mode and writes the model call itself; suggestions can only be static
-  client config; 763 packages and a 3.7 MB gzipped client; telemetry on by
-  default.
+  client config; 765 packages and a 3.8 MB gzipped client; telemetry on by
+  default; the in-memory runner can't delete one thread, and its replay also
+  brings back the turns an edit replaced.
 - **AI SDK** (the layer Nitrolus builds on): everything above by hand;
   keeping history on the server while the client sends only the last
   message; the helper that continues after an answer also fires after
@@ -107,7 +122,8 @@ Stack-specific friction the rebuilds reported:
   `onFinish` don't reach the client, so suggestions are spliced into the
   stream; one reply arrives as several assistant messages that the thread
   has to merge; the conversation lives in the chat component, so crossing
-  the phone width remounts it and cuts off a reply that's streaming.
+  the phone width remounts it and cuts off a reply that's streaming; its in-memory
+  message store can't list or delete threads, so the app has its own.
 - **The sheet, in all four:** each first wrote the bug the reference had
   too (React passes a nested dialog's `cancel` up to the sheet, so Escape on
   a page dialog closed the sheet as well); all five now guard against it.
@@ -124,7 +140,9 @@ Stack-specific friction the rebuilds reported:
   descriptions name the tables without their columns or rows.
 - **An offline demo model** (Mastra's rebuild added one too).
 - **The assistant inspector** for development, with a Trace tab showing
-  each model call's timing, tokens, cache hits and cost.
+  each stage's timing, tokens, cache hits and cost, and a Replay tab that
+  plays a recorded chat again. The rebuilds leave it out on purpose: it's a
+  tool for developers, not part of the app being compared.
 - **Recorded turns**: the server records each turn
   (`GET /api/chat/recordings`), and a recording can be replayed against
   the tools as an eval with `nitrolus eval`.
@@ -135,7 +153,10 @@ Stack-specific friction the rebuilds reported:
   was typechecked again, started, and its routes called; Nitrolus and
   Mastra also streamed a turn from their demo models. The open/close chat
   and the phone sheet have tests in Nitrolus but haven't been tried in a
-  browser in any of the five. How far each was tested with a real
+  browser in any of the five. Chat history was tried in a desktop browser in
+  all five: the four rebuilds ran one script with a stand-in model that lists,
+  reopens, continues, edits, deletes and reloads chats; the Nitrolus one ran a
+  similar script with its demo model, and at phone size too. How far each was tested with a real
   model varies: each rebuild made one or two real turns (a query, a quiz or
   a forced tool), the Mastra and CopilotKit rebuilds clicked through most
   paths in a browser against a stub model, the AI SDK rebuild checked

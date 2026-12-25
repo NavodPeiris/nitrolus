@@ -2,7 +2,7 @@
 import './config/env';
 import express, { type Express, type Request, type Response } from 'express';
 import { toNodeHandler } from 'nitrolus/server';
-import { chat, chatThreads, deleteChatThread } from './assistant/chat';
+import { chat } from './assistant/chat';
 import { artifactsApi, viewerShell } from './assistant/walkthroughs';
 
 const app: Express = express();
@@ -23,14 +23,14 @@ app.get('/api/chat', async (req: Request, res: Response) => {
   await toNodeHandler(chat.history)(req, res);
 });
 
-// ?lessonId=: the learner's past chats on a lesson, for the history panel.
+// ?context=: the learner's past chats on a lesson, for the history panel.
 app.get('/api/chat/threads', async (req: Request, res: Response) => {
-  await toNodeHandler(chatThreads)(req, res);
+  await toNodeHandler(chat.threads)(req, res);
 });
 
 // ?threadId=: deletes a past chat.
 app.delete('/api/chat/threads', async (req: Request, res: Response) => {
-  await toNodeHandler(deleteChatThread)(req, res);
+  await toNodeHandler(chat.deleteThread)(req, res);
 });
 
 // A button on a tool's card.

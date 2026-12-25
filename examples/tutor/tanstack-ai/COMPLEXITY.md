@@ -26,6 +26,9 @@ TanStack Markdown comes in through `@tanstack/ai-react`. I added no other librar
 
 ## Lines of code I wrote
 
+These counts are from before chat history was added; `../COMPARISON.md` has
+the totals with it.
+
 **How I counted:** `wc -l` per file. The "non-blank" column drops empty lines. The "code" column also drops lines that start with `//`, `/*` or `*`.
 
 **Not counted:**
@@ -87,7 +90,7 @@ About two thirds of my code is the panel UI. TanStack AI has no prebuilt chat co
 | System prompt and learner summary | — | Copied from the reference |
 | Forcing a tool (tiles, `/` commands, chips) | Middleware `onConfig` returning `toolChoice` on iteration 0 | Sending `toolChoice` in the per-send `body` |
 | Suggestions after each reply | CUSTOM events and `onCustomEvent` on the client | A stream wrapper that adds the event before the final `RUN_FINISHED`. Middleware `onFinish` can't emit (see below). |
-| Threads persist per lesson | `withPersistence(memoryPersistence())`, `reconstructChat`, `useChat({ persistence: true, threadId })`. This includes pending questions and cutting the thread on edit. | Thread ids per lesson in `sessionStorage`; "New chat" moves to a new id |
+| Threads persist per lesson | `withPersistence(memoryPersistence())`, `reconstructChat`, `useChat({ persistence: true, threadId })`. This includes pending questions and cutting the thread on edit. | Thread ids per lesson in `sessionStorage`; "New chat" moves to a new id. The history panel, and a message store of my own (`defineMessageStore`), as the package's in-memory one can't list threads or delete one |
 | Uploads: images only, checked, in memory, served back | Multimodal content parts (`type: 'image'`), `sendMessage({ content: [...] })` | The upload and file routes, the type and magic-byte check, and a `wrapFetch` that turns our file URLs into data URLs in the provider request only |
 | 21 tools (19 in `server/tools.ts`, 2 in `server/pages.ts`) | `toolDefinition` with zod schemas, `.server()` with typed `ctx.context`, output-schema checks | Each tool's body, ported from the reference. The card schemas I copied from Nitrolus's built-ins, in a smaller form. |
 | Question cards pause the turn, and the answer continues it | Client tools: a definition with no `.server()` pauses the run on a client-tool interrupt. `addToolResult` resumes it, and the server checks the result against `outputSchema`. | All five question cards (option list, quiz steps, single, multi, text) and finding which question is pending |
@@ -147,14 +150,14 @@ Added after the first build, to match the reference's `AssistantSheet` and `Assi
 - The walkthrough tool, called directly without a model: it accepts a correct walkthrough, rejects bad line ranges, and rejects a last step whose row count doesn't match the real PGlite result. The card and the player render (with `react-dom/server`).
 - The thread renders correctly (with `react-dom/server`) from the recorded stream of the first call, and from a synthetic thread. The synthetic thread had a retried failure, a lookup hidden by a later page card, a page card, a pending question and an image.
 
+**Tested later, in a browser with a stand-in model:** edit in place, loading a chat after a reload or a lesson switch, and the chat history.
+
 **Not tested (two-model-call limit, no browser):**
 
 - Answering a question and the resume that follows;
 - a walkthrough written by the model, and the player and stage in a live browser;
 - page generation with the page model;
 - an image turn through the model;
-- edit in place;
-- hydration after a lesson switch or reload;
 - the composer menus in a live browser.
 
 These paths use documented TanStack AI APIs (`addToolResult`, `persistence: true`, `wrapFetch`, `setMessages`), but I haven't run them end to end.

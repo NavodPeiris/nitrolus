@@ -46,6 +46,8 @@ before or after the handler it calls. The routes:
 | --- | --- | --- |
 | `POST /api/chat` | `chatApi.turn` | Sends a message or answers (an AG-UI run), and streams the reply as server-sent events |
 | `GET /api/chat?threadId=` | `chatApi.thread` | The stored thread, through `reconstructChat` |
+| `GET /api/chat/threads?lessonId=` | `chatApi.threads` | The past chats on a lesson, for the history panel |
+| `DELETE /api/chat/threads?threadId=` | `chatApi.deleteThread` | Deletes a past chat |
 | `POST /api/chat/upload` | `chatApi.upload` | Attaches an image (the file is the body) |
 | `GET /api/chat/file/:id` | `chatApi.file` | An attached image, for its owner |
 | `GET /api/artifacts/:id` | `handleArtifacts` | A page's name and revision count |
@@ -68,12 +70,14 @@ themselves.
 | `server/src/assistant/chat.ts` | The `/api/chat` handlers. `POST` runs `chat()` with the tools, the system prompt, the page context, the forced tool, `withPersistence` and the suggestion event. `GET` returns the stored thread through `reconstructChat`. The upload and file handlers are here too. |
 | `server/src/assistant/tools.ts` | 19 tools, written with `toolDefinition(...).server()`, including `code-walkthrough` (the chat model writes the steps; the server checks them and runs the query on PGlite). The question tools have no `.server()`, so they run as client tools. |
 | `server/src/assistant/pages.ts` | `create-artifact` and `revise-artifact`. The model writes one HTML file, which is kept in memory with its revisions. The file is served with a CSP and shown in a sandboxed iframe. |
+| `server/src/data/threads.ts` | The conversations (in memory): a message store for `@tanstack/ai-persistence` that can also list and delete them. |
 | `server/src/data/uploads.ts` | Image uploads. Each file's type and first bytes are checked, and the file is kept in memory. |
 | `server/src/llm/model.ts` | The OpenRouter adapters (`@tanstack/ai-openrouter`). |
 | `server/src/shared/schemas.ts` | The zod props of the cards and the questions. The client imports it as `@shared/schemas`. |
 | `server/src/shared/catalog.ts` | How each tool shows in the chat: its labels, card, lookup flag and `/` command. The client imports it as `@shared/catalog`. |
 | `client/src/chat/walkthrough.tsx` | The walkthrough card and player. The player opens beside the thread, and the chat goes wide. On a phone it takes the thread's place. |
 | `client/src/chat/sheet.tsx` | The round launcher that opens a closed chat, and the phone's bottom sheet (a native `<dialog>` with a drag handle). |
+| `client/src/chat/History.tsx` | The history panel: this lesson's past chats, to reopen or delete. |
 | `client/src/chat/*` | The panel, built on `useChat` from `@tanstack/ai-react`. It produces the Nitrolus markup and class names, so `client/src/styles.css` (a copy of Nitrolus's stylesheet) styles it. |
 | `server/src/data/lessons.ts`, `server/src/data/learners.ts`, `client/src/app.css`, `client/src/styles.css` | Shared files, copied unchanged from the reference. `client/src/styles.css` was copied again to pick up the `.nl-walkthrough*` rules, and both CSS files again for the `.nl-sheet*` rules and the open/close page grid. |
 | `client/package.json` | The page's packages and scripts: `dev`, `build` |
