@@ -6,31 +6,33 @@ ask-the-user steps, server-side threads, usage limits, sealed fields, files
 and a typed tool UI. It builds on the [Vercel AI SDK](https://ai-sdk.dev)
 (`ai@7`); it doesn't replace it.
 
+![Lines of code for the same assistant](gain.png)
+
 ```sh
 pnpm add nitrolus ai zod
 # React apps also need react; nitrolus/query needs @tanstack/react-query
 ```
 
-| Entry point                                         | For                                                                                                |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `nitrolus`                                          | Tool contracts, sealed fields, the manifest, context                                               |
+| Entry point                                         | For                                                                                                                                                 |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nitrolus`                                          | Tool contracts, sealed fields, the manifest, context                                                                                                |
 | `nitrolus/server`                                   | `createChat`, stores (memory, Postgres, Redis), allowances, attachments, the recorder and replays, long-chat compaction, workflows, AG-UI, realtime |
-| `nitrolus/artifacts`, `nitrolus/artifacts/react`    | Generated HTML pages: validation, sandboxed viewing, revisions, templates                          |
-| `nitrolus/openui`, `/openui/react`, `/openui/build` | OpenUI Lang as the artifact format: prompt, checks, stored pages, native rendering, runtime build  |
-| `nitrolus/retrieval`                                | Chunking, embeddings, pgvector, indexing and hybrid search                                         |
-| `nitrolus/memory`                                   | Working memory per user, with a `remember` tool                                                    |
-| `nitrolus/judge`                                    | Rubric grading, decisions, classifiers, guardrails, answer grading                                 |
-| `nitrolus/agents`                                   | Agent configs with prompt templates, picked per page, with admin routes; helper agents as tools    |
-| `nitrolus/compress`                                 | Compressing tool results for the model, with retrieval of the originals                            |
-| `nitrolus/engine`                                   | Model middlewares: record/replay/fork, fail-fast tool calls, prompt cache, routing, tracing, evals |
-| `nitrolus/builtins`                                 | Ready-made tools and the built-in UIs' schemas (server-safe, no React)                             |
-| `nitrolus/client`                                   | Framework-free: tool views, the chat transport, actions, uploads, sample data from schemas         |
-| `nitrolus/react`                                    | The generic chat shell, typed tool registry, fast chat store, your own components as generative UI |
-| `nitrolus/vue`, `nitrolus/svelte`                   | The tool part component and chat store for Vue; the chat store for Svelte; the built-in panel mounted in either |
-| `nitrolus/ui`                                       | The assistant panel and sheet, built-in tool UIs, the inspector, previews of every state, plus `nitrolus/ui/styles.css` |
-| `nitrolus/ui/mount`                                 | The built-in panel in any page, without writing React (React runs inside)                          |
-| `nitrolus/query`                                    | Data refresh after tools run (TanStack Query)                                                      |
-| `nitrolus/codegen`, `nitrolus` CLI                  | Client types and samples from the manifest, card scaffolds, screen and compatibility checks, evals over recordings, AI SDK migration |
+| `nitrolus/artifacts`, `nitrolus/artifacts/react`    | Generated HTML pages: validation, sandboxed viewing, revisions, templates                                                                           |
+| `nitrolus/openui`, `/openui/react`, `/openui/build` | OpenUI Lang as the artifact format: prompt, checks, stored pages, native rendering, runtime build                                                   |
+| `nitrolus/retrieval`                                | Chunking, embeddings, pgvector, indexing and hybrid search                                                                                          |
+| `nitrolus/memory`                                   | Working memory per user, with a `remember` tool                                                                                                     |
+| `nitrolus/judge`                                    | Rubric grading, decisions, classifiers, guardrails, answer grading                                                                                  |
+| `nitrolus/agents`                                   | Agent configs with prompt templates, picked per page, with admin routes; helper agents as tools                                                     |
+| `nitrolus/compress`                                 | Compressing tool results for the model, with retrieval of the originals                                                                             |
+| `nitrolus/engine`                                   | Model middlewares: record/replay/fork, fail-fast tool calls, prompt cache, routing, tracing, evals                                                  |
+| `nitrolus/builtins`                                 | Ready-made tools and the built-in UIs' schemas (server-safe, no React)                                                                              |
+| `nitrolus/client`                                   | Framework-free: tool views, the chat transport, actions, uploads, sample data from schemas                                                          |
+| `nitrolus/react`                                    | The generic chat shell, typed tool registry, fast chat store, your own components as generative UI                                                  |
+| `nitrolus/vue`, `nitrolus/svelte`                   | The tool part component and chat store for Vue; the chat store for Svelte; the built-in panel mounted in either                                     |
+| `nitrolus/ui`                                       | The assistant panel and sheet, built-in tool UIs, the inspector, previews of every state, plus `nitrolus/ui/styles.css`                             |
+| `nitrolus/ui/mount`                                 | The built-in panel in any page, without writing React (React runs inside)                                                                           |
+| `nitrolus/query`                                    | Data refresh after tools run (TanStack Query)                                                                                                       |
+| `nitrolus/codegen`, `nitrolus` CLI                  | Client types and samples from the manifest, card scaffolds, screen and compatibility checks, evals over recordings, AI SDK migration                |
 
 ## Why
 
@@ -178,25 +180,25 @@ Render it in development only.
 
 `useAssistant` options, all optional but `api`:
 
-| Option | What it does |
-| --- | --- |
-| `chatKey` | Where the conversation is kept, e.g. `lesson:42`: each key has its own, and a new one starts a new chat |
-| `context: () => page` | The page the user is on, sent as `context` with each request |
-| `tools: manifest` | The generated manifest: tool cards in the default thread, `/` commands, answered questions continue the turn |
-| `body: () => ({ ... })` | Extra request data, read at each send |
-| `headers` | Request headers; a function is called per request (fresh tokens) |
-| `request: "messages"` | Send the whole transcript with `id`, for a stateless server (default `thread`: only the new message) |
-| `initial: { messages, title, chatId }` | Start from a conversation; a `chatId` alone loads it from the server |
-| `history: 'page'` | Adds a history panel of the user's saved chats, to reopen or delete: those begun with the same `context` (`'page'`), or every one (`'all'`). Off by default. For `'page'`, keep what changes during a chat out of `context` |
-| `persist: false` | Start fresh on every mount |
-| `allowed` | Whether the user may send (e.g. their plan); `onRefused` says why a send didn't go out |
-| `clientTools` | Handlers for tools that run in the browser (`execution: 'client'`), by name: `clientTools<ToolTypes>({ 'open-size-guide': ({ productId }) => ui.open(productId) })`. The result goes back to the server, which checks it like an answer, and the turn continues; a handler that throws fails the call and the model hears why |
-| `commands` | The `/` commands (by default each tool's `command`: its `hint` beside the name, and an icon and colour that fit, or its own `icon` and `tone`); `prefill(text, toolChoice)` picks one by name |
-| `mentions` | What `@` can add to a message (`{ id, title, source }`), or `'server'` to load it from `createChat's` `mentions.list` for the page, so it's defined once. Picked items show as chips on the message and go to the server on `metadata.mentions` |
-| `attachments: { policy, upload, fileUrl, toolChoice }` | Check, read and upload files before the turn goes out, and show sent ones. `chatAttachments(api)` sets `upload` and `fileUrl` for a `createChat` endpoint with `attachments` on. Without `attachments`, the panel has no attach button |
-| `emptyReply`, `busy`, `sendAutomaticallyWhen` | Retry empty replies; hold sends while a question waits for its answer; continue after tool answers |
-| `beforeSend` | Check or prepare a turn before it goes out; resolve `false` to keep it |
-| `onSend`, `onData`, `onFinish`, `onFailure` | Analytics, data parts, each turn's `outcome`, failures with a `retry` |
+| Option                                                 | What it does                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chatKey`                                              | Where the conversation is kept, e.g. `lesson:42`: each key has its own, and a new one starts a new chat                                                                                                                                                                                                                       |
+| `context: () => page`                                  | The page the user is on, sent as `context` with each request                                                                                                                                                                                                                                                                  |
+| `tools: manifest`                                      | The generated manifest: tool cards in the default thread, `/` commands, answered questions continue the turn                                                                                                                                                                                                                  |
+| `body: () => ({ ... })`                                | Extra request data, read at each send                                                                                                                                                                                                                                                                                         |
+| `headers`                                              | Request headers; a function is called per request (fresh tokens)                                                                                                                                                                                                                                                              |
+| `request: "messages"`                                  | Send the whole transcript with `id`, for a stateless server (default `thread`: only the new message)                                                                                                                                                                                                                          |
+| `initial: { messages, title, chatId }`                 | Start from a conversation; a `chatId` alone loads it from the server                                                                                                                                                                                                                                                          |
+| `history: 'page'`                                      | Adds a history panel of the user's saved chats, to reopen or delete: those begun with the same `context` (`'page'`), or every one (`'all'`). Off by default. For `'page'`, keep what changes during a chat out of `context`                                                                                                   |
+| `persist: false`                                       | Start fresh on every mount                                                                                                                                                                                                                                                                                                    |
+| `allowed`                                              | Whether the user may send (e.g. their plan); `onRefused` says why a send didn't go out                                                                                                                                                                                                                                        |
+| `clientTools`                                          | Handlers for tools that run in the browser (`execution: 'client'`), by name: `clientTools<ToolTypes>({ 'open-size-guide': ({ productId }) => ui.open(productId) })`. The result goes back to the server, which checks it like an answer, and the turn continues; a handler that throws fails the call and the model hears why |
+| `commands`                                             | The `/` commands (by default each tool's `command`: its `hint` beside the name, and an icon and colour that fit, or its own `icon` and `tone`); `prefill(text, toolChoice)` picks one by name                                                                                                                                 |
+| `mentions`                                             | What `@` can add to a message (`{ id, title, source }`), or `'server'` to load it from `createChat's` `mentions.list` for the page, so it's defined once. Picked items show as chips on the message and go to the server on `metadata.mentions`                                                                               |
+| `attachments: { policy, upload, fileUrl, toolChoice }` | Check, read and upload files before the turn goes out, and show sent ones. `chatAttachments(api)` sets `upload` and `fileUrl` for a `createChat` endpoint with `attachments` on. Without `attachments`, the panel has no attach button                                                                                        |
+| `emptyReply`, `busy`, `sendAutomaticallyWhen`          | Retry empty replies; hold sends while a question waits for its answer; continue after tool answers                                                                                                                                                                                                                            |
+| `beforeSend`                                           | Check or prepare a turn before it goes out; resolve `false` to keep it                                                                                                                                                                                                                                                        |
+| `onSend`, `onData`, `onFinish`, `onFailure`            | Analytics, data parts, each turn's `outcome`, failures with a `retry`                                                                                                                                                                                                                                                         |
 
 It returns the chat state (`messages`, `status`, `isStreaming`, `uploading`,
 `suggestions`, `canType`, `canSend`) and its actions: `send(text, { files,
@@ -207,6 +209,7 @@ from the server, and `list()` and `remove(id)` for the saved chats), `outputs` a
 `context` for results in the thread).
 
 Out of the box the panel looks like a finished product:
+
 - **Panel and header:** a soft glow falls from the top of the panel, and the header shows the avatar beside a text `brand`.
 - **Empty state:** the avatar sits above the greeting with a halo behind it.
 - **Messages:** the user's messages are lit bubbles with copy and, on the latest one, edit. The assistant's replies are open markdown with copy.
@@ -227,10 +230,16 @@ Out of the box the panel looks like a finished product:
   actions={{ fullscreen: isDesktop }}
   renderers={{ "add-to-cart": CartCard }} // or conversation={<Thread />}
   Markdown={ReplyText} // the assistant's text; the built-in Markdown by default
-  composer={<MyComposer composer={assistant.composer} onSubmit={assistant.submit} />}
+  composer={
+    <MyComposer composer={assistant.composer} onSubmit={assistant.submit} />
+  }
   empty={{ title: "Hi!", starters }}
   history={<HistoryList onSelect={assistant.history.select} />} // or useAssistant's `history`
-  outputs={{ items: results, render: (r) => <Card result={r} />, empty: "Nothing yet" }}
+  outputs={{
+    items: results,
+    render: (r) => <Card result={r} />,
+    empty: "Nothing yet",
+  }}
   stage={(item, close) => <Player item={item} onClose={close} />}
 />
 ```
@@ -257,7 +266,8 @@ const assistant = useAssistant({ api: "/api/chat", mobile });
 const [open, setOpen] = useState(false);
 const panel = { assistant, brand: "Tutor", empty: { title: "Ask me" } };
 
-if (mobile) return <AssistantSheet {...panel} open={open} onOpenChange={setOpen} />;
+if (mobile)
+  return <AssistantSheet {...panel} open={open} onOpenChange={setOpen} />;
 return open ? (
   <aside className="chat">
     <AssistantPanel {...panel} onClose={() => setOpen(false)} />
@@ -350,7 +360,12 @@ export const quiz = defineTool({
   },
   ui: { kind: "card" },
   effects: { invalidates: ["progress"] },
-  command: { slash: "quiz", hint: "Test yourself", icon: "question", tone: "warning" },
+  command: {
+    slash: "quiz",
+    hint: "Test yourself",
+    icon: "question",
+    tone: "warning",
+  },
   availableOn: ["lesson"],
 });
 
@@ -511,18 +526,18 @@ const page = defineContext({
 
 ## Storage and limits (`nitrolus/server`)
 
-| Export                                                                                                  | What it does                                                                                                                                                                           |
-| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `postgresThreadStore(db)`, `postgresThreadSchema()`                                                     | Threads in Postgres: only the owner reads or replaces a thread, and a continuation is taken once, atomically                                                                           |
-| `knexQuery(knex)`, `prismaQuery(prisma)`                                                                | Run the Postgres stores on Knex or Prisma (any `{ query(text, params) }` works, e.g. `pg` or PGlite)                                                                                   |
-| `memoryAllowance`, `postgresAllowance(db, { limit, period })`                                           | Allowances per day, week or month, with a limit per user or plan. Parallel requests can't go past the limit                                                                            |
-| `memoryAttachmentStore()`, `AttachmentStore`                                                            | Attachments are stored under the hash of their bytes. Uploads are checked by type, size and first bytes. The model gets a signed URL or the bytes; the thread keeps only the reference |
-| `defineWorkflow`, `workflowRunner(store)`, `postgresRunStore`                                           | Long tasks in steps. Step results are stored, so after a restart finished steps don't run again. Steps can retry, and a run can `waitFor` a person                                     |
-| `threadPolicies`, `verifiedHumanTools`, `Meter`, `pickFields`, `renderPromptTemplate`, `firstStepTools` | The lower-level pieces `createChat` is built from, for custom endpoints                                                                                                                |
+| Export                                                                                                  | What it does                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `postgresThreadStore(db)`, `postgresThreadSchema()`                                                     | Threads in Postgres: only the owner reads or replaces a thread, and a continuation is taken once, atomically                                                                                                                                                                                                                       |
+| `knexQuery(knex)`, `prismaQuery(prisma)`                                                                | Run the Postgres stores on Knex or Prisma (any `{ query(text, params) }` works, e.g. `pg` or PGlite)                                                                                                                                                                                                                               |
+| `memoryAllowance`, `postgresAllowance(db, { limit, period })`                                           | Allowances per day, week or month, with a limit per user or plan. Parallel requests can't go past the limit                                                                                                                                                                                                                        |
+| `memoryAttachmentStore()`, `AttachmentStore`                                                            | Attachments are stored under the hash of their bytes. Uploads are checked by type, size and first bytes. The model gets a signed URL or the bytes; the thread keeps only the reference                                                                                                                                             |
+| `defineWorkflow`, `workflowRunner(store)`, `postgresRunStore`                                           | Long tasks in steps. Step results are stored, so after a restart finished steps don't run again. Steps can retry, and a run can `waitFor` a person                                                                                                                                                                                 |
+| `threadPolicies`, `verifiedHumanTools`, `Meter`, `pickFields`, `renderPromptTemplate`, `firstStepTools` | The lower-level pieces `createChat` is built from, for custom endpoints                                                                                                                                                                                                                                                            |
 | `redisThreadStore(port)`, `redisRunHub(port)`                                                           | Threads in Redis (versioned saves, a continuation taken once, optional `ttlSeconds`; a thread saved before the store could list joins the history at its next save) and live replies across servers. `ioredisPort(client)` or `nodeRedisPort(client, subscriber)` adapt the client; `memoryRedisPort()` is one in memory for tests |
-| `drizzleQuery(db)`                                                                                      | Run the Postgres stores on Drizzle (node-postgres, PGlite or postgres.js underneath)                                                                                                   |
-| `toAgUiEvents`, `agUiResponse`                                                                          | Serve a run over the AG-UI protocol, for AG-UI clients such as CopilotKit                                                                                                              |
-| `realtimeTools(tools, context)`                                                                         | The same server tools for a realtime voice session. Input is checked, and sealed fields stay out of what is spoken                                                                     |
+| `drizzleQuery(db)`                                                                                      | Run the Postgres stores on Drizzle (node-postgres, PGlite or postgres.js underneath)                                                                                                                                                                                                                                               |
+| `toAgUiEvents`, `agUiResponse`                                                                          | Serve a run over the AG-UI protocol, for AG-UI clients such as CopilotKit                                                                                                                                                                                                                                                          |
+| `realtimeTools(tools, context)`                                                                         | The same server tools for a realtime voice session. Input is checked, and sealed fields stay out of what is spoken                                                                                                                                                                                                                 |
 
 `nitrolus/server` runs on Node. On Workers or Deno, `createChat` needs `node:crypto`
 (`nodejs_compat`); `toNodeHandler` is Node-only.
@@ -587,9 +602,11 @@ const { tools } = artifactTools({
 With `artifactRuntime({ kit: true })`, a page can be an autoplaying explainer instead of hand-built HTML. The model writes one JSON scene script (`<script type="application/json" id="<prefix>-scenes">`) and, when a step needs one, small drawings registered with `Kit.register('name', async (ctx, args) => …)`. The kit plays it as a film, a step-by-step walkthrough or a single snapshot. It has captions, pause, scrubbing, replay, reduced motion and a phone layout, so pages stop reimplementing players and controls.
 
 ```ts
-artifactRuntime({ kit: true });                                    // core: charts of stated numbers, code, drawings, 3D
-artifactRuntime({ kit: { packs: [dataPack()] } });                 // + tables computed with a PostgreSQL subset, datasets, distributions, compare
-artifactRuntime({ kit: { packs: [dataPack({ datasets: mine })], global: 'Kit', three: false } });
+artifactRuntime({ kit: true }); // core: charts of stated numbers, code, drawings, 3D
+artifactRuntime({ kit: { packs: [dataPack()] } }); // + tables computed with a PostgreSQL subset, datasets, distributions, compare
+artifactRuntime({
+  kit: { packs: [dataPack({ datasets: mine })], global: "Kit", three: false },
+});
 ```
 
 - **One compiler** (`compileStoredScript`) runs in the validator and in the browser, so both accept exactly the same scripts. The data pack computes every table result, so the model never writes results by hand. Limits are errors, never truncation. Without a pack, a script that uses its objects gets a diagnostic naming the pack.
@@ -601,6 +618,7 @@ artifactRuntime({ kit: { packs: [dataPack({ datasets: mine })], global: 'Kit', t
   - 3D needs `<meta name="<prefix>-kit" content="three">` and draws through `ctx.three`.
 
   Diagnostics have log-safe rules such as `kit-scene-column:unknown-column@objects.on`.
+
 - **Injection:**
   - The runtime goes in only for pages that use it, after the theme layer. Three.js goes in only for 3D scenes, and a 3D page leaves out libraries whose declared `global` it doesn't read, to stay under 1 MiB.
   - The runtime version records it (`…/kit@1/three@0.186.1/<prefix>-html-v1`).
@@ -713,10 +731,10 @@ const block = await memory.prompt(user.id); // put it in the messages, not the s
 
 ### Generation (`nitrolus/generation`)
 
-| Export                | For                                                                 |
-| --------------------- | ------------------------------------------------------------------- |
+| Export                | For                                                                |
+| --------------------- | ------------------------------------------------------------------ |
 | `repairLoop`          | Generate, check and repair a result with diagnostics between tries |
-| `retryUntil`          | Retry a checkable operation up to a fixed attempt count             |
+| `retryUntil`          | Retry a checkable operation up to a fixed attempt count            |
 | `createAttemptBudget` | Track failed attempts by key while leaving results product-owned   |
 
 ### Agents (`nitrolus/agents`)
@@ -897,16 +915,25 @@ The composer and attachments keep their defaults in `@layer nitrolus`, so an app
 Code blocks are plain unless you pass a `highlighter`. [TanStack Highlight](https://github.com/TanStack/highlight) adds about 5 KB gzipped for six languages; import only the ones you need. Its colours follow the theme through the `--nl-code-*` variables:
 
 ```tsx
-import { createHighlighter } from '@tanstack/highlight/core';
-import { sql } from '@tanstack/highlight/languages/sql';
-import { createTanStackMarkdownHighlighter } from '@tanstack/highlight/markdown';
-import { AssistantPanel, Markdown } from 'nitrolus/ui';
+import { createHighlighter } from "@tanstack/highlight/core";
+import { sql } from "@tanstack/highlight/languages/sql";
+import { createTanStackMarkdownHighlighter } from "@tanstack/highlight/markdown";
+import { AssistantPanel, Markdown } from "nitrolus/ui";
 
-const highlighter = createTanStackMarkdownHighlighter(createHighlighter({ languages: [sql] }));
+const highlighter = createTanStackMarkdownHighlighter(
+  createHighlighter({ languages: [sql] }),
+);
 // Defined outside render, so the thread keeps its memoized blocks.
-const ReplyText = ({ value }: { value: string }) => <Markdown value={value} highlighter={highlighter} />;
+const ReplyText = ({ value }: { value: string }) => (
+  <Markdown value={value} highlighter={highlighter} />
+);
 
-<AssistantPanel assistant={assistant} brand="Tutor" Markdown={ReplyText} empty={{ title: 'Ask me' }} />;
+<AssistantPanel
+  assistant={assistant}
+  brand="Tutor"
+  Markdown={ReplyText}
+  empty={{ title: "Ask me" }}
+/>;
 ```
 
 Pass any other renderer as `Markdown` instead, such as Streamdown or your editor's viewer.
@@ -925,10 +952,15 @@ Restyle at three levels:
 3. **Parts.** Inject your router link, image, card frame, button, tooltip, icons, and the explainer's select, switch, tabs, progress, badge, chart plot and code colouring:
 
 ```tsx
-import { UiKitProvider } from 'nitrolus/ui';
-import 'nitrolus/ui/styles.css';
+import { UiKitProvider } from "nitrolus/ui";
+import "nitrolus/ui/styles.css";
 
-<UiKitProvider kit={{ Link: ({ href, ...p }) => <RouterLink to={href} {...p} />, icons: { check: CheckIcon } }}>
+<UiKitProvider
+  kit={{
+    Link: ({ href, ...p }) => <RouterLink to={href} {...p} />,
+    icons: { check: CheckIcon },
+  }}
+>
   <Chat />
 </UiKitProvider>;
 ```
@@ -937,24 +969,24 @@ import 'nitrolus/ui/styles.css';
 
 **Question tools in every chat.** As in AB's chat, `createChat` gives every chat `single-choice-question`, `multi-choice-question` and `text-input-question` (`inputCollectionTools`): no `execute`, so the turn pauses on a card until the user answers, then goes on. They're offered on every step, and beside a forced tool on its first step (`toolChoice: "required"`), so a slash command can ask what it needs before running instead of guessing. The client knows them even when its manifest is built by hand. A tool of yours with the same name wins; `inputCollection: false` leaves them out.
 
-| Component       | Role             | Use it for                                                 |
-| --------------- | ---------------- | ---------------------------------------------------------- |
-| `option-list`   | The user answers | Pick one or several options                                |
-| `text-prompt`   | The user answers | A short written answer                                     |
-| `approval`      | The user answers | Approve or deny an action, with a destructive variant      |
-| `question-flow` | The user answers | Several questions, one step at a time                      |
-| `single-choice` | The user answers | One question, pick one option (A, B, C... cards)           |
-| `multi-choice`  | The user answers | One question, pick one or more options                     |
-| `text-input`    | The user answers | One question answered in words                             |
+| Component       | Role             | Use it for                                                                                                                                                                      |
+| --------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `option-list`   | The user answers | Pick one or several options                                                                                                                                                     |
+| `text-prompt`   | The user answers | A short written answer                                                                                                                                                          |
+| `approval`      | The user answers | Approve or deny an action, with a destructive variant                                                                                                                           |
+| `question-flow` | The user answers | Several questions, one step at a time                                                                                                                                           |
+| `single-choice` | The user answers | One question, pick one option (A, B, C... cards)                                                                                                                                |
+| `multi-choice`  | The user answers | One question, pick one or more options                                                                                                                                          |
+| `text-input`    | The user answers | One question answered in words                                                                                                                                                  |
 | `walkthrough`   | Shows output     | A code walkthrough played step by step (`walkthroughTool()`, as AB has it): the code with the running lines lit and the data after each step; a card opens it beside the thread |
-| `plan`          | Shows output     | A checklist with statuses                                  |
-| `link-list`     | Shows output     | Links with context                                         |
-| `data-table`    | Shows output     | Formatted, sortable rows                                   |
-| `stats`         | Shows output     | Key figures with change                                    |
-| `chart`         | Shows output     | A bar or line chart (SVG, with a table for screen readers) |
-| `citations`     | Shows output     | Numbered sources with the quoted passage                   |
-| `code-diff`     | Shows output     | A line-by-line change to code or text                      |
-| `image-gallery` | Shows output     | Images in a grid; select one to see it large               |
+| `plan`          | Shows output     | A checklist with statuses                                                                                                                                                       |
+| `link-list`     | Shows output     | Links with context                                                                                                                                                              |
+| `data-table`    | Shows output     | Formatted, sortable rows                                                                                                                                                        |
+| `stats`         | Shows output     | Key figures with change                                                                                                                                                         |
+| `chart`         | Shows output     | A bar or line chart (SVG, with a table for screen readers)                                                                                                                      |
+| `citations`     | Shows output     | Numbered sources with the quoted passage                                                                                                                                        |
+| `code-diff`     | Shows output     | A line-by-line change to code or text                                                                                                                                           |
+| `image-gallery` | Shows output     | Images in a grid; select one to see it large                                                                                                                                    |
 
 ```ts
 import { askTools, builtinUi, showTool, planSchema } from 'nitrolus/builtins';
@@ -978,7 +1010,9 @@ when it's declined):
 ```tsx
 const renderers = toolRenderers<ToolTypes>({
   "add-to-cart": {
-    approval: ({ call }) => <ConfirmOrder input={call.input} onAnswer={call.approve} />,
+    approval: ({ call }) => (
+      <ConfirmOrder input={call.input} onAnswer={call.approve} />
+    ),
     done: ({ call }) => <CartLine item={call.output!.addedItem} />,
   },
 });
@@ -1082,14 +1116,14 @@ saves it too. The client figures copy how `@ai-sdk/react` 4.0.166 keeps its
 messages. Rounded from several runs on a Windows desktop, Node 26, with a
 stand-in model:
 
-| | AI SDK | nitrolus, single-pass engine | nitrolus, default engine |
-| --- | ---: | ---: | ---: |
-| Server work per streamed word | 15 µs | 4 µs | 17 µs |
-| Server work while a 1,600-field tool input (110 KB) streams | 1,200 ms | 12 ms | 1,200 ms |
-| Data sent with the 20th message | 20 KB | 0.1 KB | 0.1 KB |
-| New copies of a finished card while 2,000 words stream | 2,003 | 1 | 1 |
-| Client work for one long answer after a 300 KB tool result | 4 ms | 6 ms | 6 ms |
-| Client work while a 400-field form fills in | 83 ms | 85 ms | 85 ms |
+|                                                             |   AI SDK | nitrolus, single-pass engine | nitrolus, default engine |
+| ----------------------------------------------------------- | -------: | ---------------------------: | -----------------------: |
+| Server work per streamed word                               |    15 µs |                         4 µs |                    17 µs |
+| Server work while a 1,600-field tool input (110 KB) streams | 1,200 ms |                        12 ms |                 1,200 ms |
+| Data sent with the 20th message                             |    20 KB |                       0.1 KB |                   0.1 KB |
+| New copies of a finished card while 2,000 words stream      |    2,003 |                            1 |                        1 |
+| Client work for one long answer after a 300 KB tool result  |     4 ms |                         6 ms |                     6 ms |
+| Client work while a 400-field form fills in                 |    83 ms |                        85 ms |                    85 ms |
 
 The server gains need `engine: 'single-pass'`. The default engine runs the AI
 SDK's loop, so it costs about the same. Without saving, the AI SDK's 1,600-field
