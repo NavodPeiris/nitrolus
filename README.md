@@ -1,3 +1,5 @@
+<div align="center">
+
 # nitrolus
 
 The kit for building an AI assistant into your product. It handles the code
@@ -6,7 +8,13 @@ ask-the-user steps, server-side threads, usage limits, sealed fields, files
 and a typed tool UI. It builds on the [Vercel AI SDK](https://ai-sdk.dev)
 (`ai@7`); it doesn't replace it.
 
-![Lines of code for the same assistant](gain.png)
+<img alt="NPM Version" src="https://img.shields.io/npm/v/nitrolus">
+<img alt="NPM Downloads" src="https://img.shields.io/npm/dy/nitrolus">
+<img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/NavodPeiris/nitrolus">
+
+![Lines of code for the same assistant](https://raw.githubusercontent.com/NavodPeiris/nitrolus/main/gain.png)
+
+</div>
 
 ```sh
 pnpm add nitrolus ai zod

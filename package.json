@@ -3,6 +3,10 @@
   "version": "0.5.0",
   "description": "The kit for building AI assistants into your product: tool contracts, page context, verified ask-the-user tools, threads, metering, a typed tool UI and a generic React chat shell.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NavodPeiris/nitrolus.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=20"
