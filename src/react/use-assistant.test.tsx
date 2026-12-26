@@ -8,7 +8,7 @@ import { removeChatReadable, setChatReadable } from '../client/readables.js';
 import { defineContext } from '../core/context.js';
 import { createChat } from '../server/chat.js';
 import { memoryThreadStore } from '../server/thread-store.js';
-import { useAssistant } from './use-assistant.js';
+import { clientTools, useAssistant } from './use-assistant.js';
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
@@ -157,9 +157,10 @@ it('runs browser tools in the page and continues the turn with their result', as
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
     chat.fetch(new Request(new URL(String(input), 'http://app.test'), init)),
   );
+  type ScrollTypes = { 'scroll-to': { input: { section: string }; output: { visible: boolean } } };
   const handler = vi.fn(async ({ section }: { section: string }) => ({ visible: section === 'joins' }));
   const { result } = renderHook(() =>
-    useAssistant({ ...options, tools: createManifest([scroll]), clientTools: { 'scroll-to': handler } }),
+    useAssistant({ ...options, tools: createManifest([scroll]), clientTools: clientTools<ScrollTypes>({ 'scroll-to': handler }) }),
   );
 
   await act(async () => void (await result.current.send('Show me joins')));

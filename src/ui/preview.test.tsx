@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import * as z from 'zod';
 import { createManifest } from '../core/manifest.js';
 import { defineTool } from '../core/tool.js';
-import { createToolRegistry, toolRenderers, type ToolTypeMap } from '../react/registry.js';
+import { createToolRegistry, toolRenderers } from '../react/registry.js';
 import { ToolPreview } from './preview.js';
 
 afterEach(cleanup);
@@ -19,9 +19,9 @@ const cart = defineTool({
   execute: async () => ({ added: 'x' }),
 });
 const manifest = createManifest([cart]);
-interface Types extends ToolTypeMap {
+type Types = {
   'add-to-cart': { input: { productId: string; quantity: number }; output: { added: string } };
-}
+};
 
 it('renders designed states and builds the rest in', () => {
   const renderers = toolRenderers<Types>({

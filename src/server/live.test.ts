@@ -139,11 +139,12 @@ describe.each(['ai-sdk', 'single-pass'] as const)('engine: %s', (engine) => {
       name: 'order',
       description: 'Orders items',
       input: z.object({ total: z.number() }),
-      approval: ({ total }, ctx: { limit: number }) => total > ctx.limit,
-      execute: async ({ total }) => {
+      // Before `approval`, whose context type is inferred from it.
+      execute: async ({ total }, _ctx: { limit: number }) => {
         ordered.push(total);
         return { ok: true };
       },
+      approval: ({ total }, ctx) => total > ctx.limit,
     });
     const model = scriptedModel([call('c1', 'order', { total: 40 })], [call('c2', 'order', { total: 900 })], text('Waiting.'));
     const { chat, stored } = base(model, { engine, tools: [order as never], toolContext: () => ({ limit: 500 }) });

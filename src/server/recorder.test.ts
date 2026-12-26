@@ -152,7 +152,7 @@ describe('the recorder', () => {
     const db = new PGlite();
     await db.exec(postgresRecordingSchema());
     const store = postgresRecordingStore(db);
-    const base = { threadId: 't1', userId: 'u1', context: null, system: 's', history: [], reply: [], tape: { version: 1, steps: [], tools: {} }, aborted: false } as const;
+    const base: Omit<Recording, 'id' | 'at' | 'message' | 'trace' | 'labels'> = { threadId: 't1', userId: 'u1', context: null, system: 's', history: [], reply: [], tape: { version: 1, steps: [], tools: {} }, aborted: false };
     const trace = { startedAt: '', durationMs: 1, spans: [], tokens: { input: 0, cached: 0, output: 0, total: 0 }, cacheRatio: 0 };
     const message: UIMessage = { id: 'm', role: 'user', parts: [] };
     await store.save({ ...base, id: 'a', at: '2026-01-01T00:00:00.000Z', message, trace, labels: [] } as Recording);

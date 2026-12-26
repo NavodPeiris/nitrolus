@@ -424,7 +424,7 @@ export type TextInputQuestionOutput = {
 };
 
 /** Every tool, by name: what the React registry is typed by. */
-export interface ToolTypes {
+export type ToolTypes = {
   "ask-level": { input: AskLevelInput; output: AskLevelOutput };
   "chart-query": { input: ChartQueryInput; output: ChartQueryOutput };
   "code-walkthrough": { input: CodeWalkthroughInput; output: CodeWalkthroughOutput };
@@ -446,7 +446,7 @@ export interface ToolTypes {
   "single-choice-question": { input: SingleChoiceQuestionInput; output: SingleChoiceQuestionOutput };
   "study-plan": { input: StudyPlanInput; output: StudyPlanOutput };
   "text-input-question": { input: TextInputQuestionInput; output: TextInputQuestionOutput };
-}
+};
 
 /** Where each tool runs, its labels, effects and shortcut. */
 export const manifest: Manifest = {
