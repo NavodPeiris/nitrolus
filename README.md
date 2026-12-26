@@ -11,7 +11,7 @@ conversations, question cards, usage limits and debugging tools.
 <img alt="NPM Downloads" src="https://img.shields.io/npm/dy/nitrolus">
 <img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/NavodPeiris/nitrolus">
 
-<img alt="A lesson page with a nitrolus assistant beside it, asking a quiz question" src="https://raw.githubusercontent.com/NavodPeiris/nitrolus/main/example_app_chat.png" width="850">
+<img alt="Lines of code for the same assistant: nitrolus 617, TanStack AI 3,299, Mastra 3,303, CopilotKit 3,339, Vercel AI SDK 3,613" src="https://raw.githubusercontent.com/NavodPeiris/nitrolus/main/gain.png" width="750">
 
 </div>
 
@@ -195,6 +195,8 @@ an API key**: a demo model answers.
 
 <img alt="The example app: a SQL editor on the left and the tutor on the right" src="https://raw.githubusercontent.com/NavodPeiris/nitrolus/main/example_app.png" width="750">
 
+<img alt="A lesson page with a nitrolus assistant beside it, asking a quiz question" src="https://raw.githubusercontent.com/NavodPeiris/nitrolus/main/example_app_chat.png" width="750">
+
 ```sh
 git clone https://github.com/NavodPeiris/nitrolus.git
 cd nitrolus
@@ -223,11 +225,11 @@ Open http://localhost:5734. To use a real model, see the
 
 You define each tool once, on the server. There are three kinds:
 
-| Kind        | What happens                                  | How to make one                                      |
-| ----------- | --------------------------------------------- | ---------------------------------------------------- |
-| **Server**  | Your code runs, e.g. a database lookup        | Give it an `execute` function                        |
-| **Human**   | The user answers a question in the chat       | Leave out `execute`, or use `askTools`               |
-| **Browser** | Something happens on the page, e.g. scrolling | Set `execution: "client"` and handle it in the page  |
+| Kind        | What happens                                  | How to make one                                     |
+| ----------- | --------------------------------------------- | --------------------------------------------------- |
+| **Server**  | Your code runs, e.g. a database lookup        | Give it an `execute` function                       |
+| **Human**   | The user answers a question in the chat       | Leave out `execute`, or use `askTools`              |
+| **Browser** | Something happens on the page, e.g. scrolling | Set `execution: "client"` and handle it in the page |
 
 #### Ask the user a question
 
@@ -388,7 +390,9 @@ Add the inspector while you develop:
 ```tsx
 import { AssistantInspector } from "nitrolus/ui";
 
-{import.meta.env.DEV && <AssistantInspector assistant={assistant} />}
+{
+  import.meta.env.DEV && <AssistantInspector assistant={assistant} />;
+}
 ```
 
 **Trace** shows how long each step took, and how many tokens it used:
@@ -452,19 +456,19 @@ their own wrappers in `nitrolus/vue` and `nitrolus/svelte`.
 
 You don't need these to start. Add them when you do:
 
-| I want to...                                       | Look at                                                                                                                                                     |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Let the assistant make interactive pages           | [Artifacts](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#html-artifacts-nitrolusartifacts-nitrolusartifactsreact)                     |
-| Search my own content                              | [Retrieval](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#retrieval-nitrolusretrieval)                                                 |
-| Remember things about each user                    | [Memory](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#working-memory-nitrolusmemory)                                                  |
-| Grade answers, or block unwanted messages          | [Judging](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#judging-nitrolusjudge)                                                         |
-| Hand jobs to specialist assistants                 | [Helper agents](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#helper-agents)                                                           |
-| Spend fewer tokens on big tool results             | [Compression](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#compression-nitroluscompress)                                              |
-| Keep long chats going                              | [Long chats](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#long-chats)                                                                 |
-| Guard against instructions hidden in web pages     | [Safety](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#safety-taint-and-approvals)                                                     |
-| Follow a reply from another tab                    | [Live replies](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#live-replies-other-tabs-observers-resume-and-steering)                    |
-| Check that a server change won't break the screen  | [Checking changes](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#checking-changes)                                                     |
-| Move my AI SDK tools to nitrolus                   | [Moving from the AI SDK](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#moving-from-the-ai-sdk)                                         |
+| I want to...                                      | Look at                                                                                                                                   |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Let the assistant make interactive pages          | [Artifacts](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#html-artifacts-nitrolusartifacts-nitrolusartifactsreact)  |
+| Search my own content                             | [Retrieval](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#retrieval-nitrolusretrieval)                              |
+| Remember things about each user                   | [Memory](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#working-memory-nitrolusmemory)                               |
+| Grade answers, or block unwanted messages         | [Judging](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#judging-nitrolusjudge)                                      |
+| Hand jobs to specialist assistants                | [Helper agents](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#helper-agents)                                        |
+| Spend fewer tokens on big tool results            | [Compression](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#compression-nitroluscompress)                           |
+| Keep long chats going                             | [Long chats](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#long-chats)                                              |
+| Guard against instructions hidden in web pages    | [Safety](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#safety-taint-and-approvals)                                  |
+| Follow a reply from another tab                   | [Live replies](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#live-replies-other-tabs-observers-resume-and-steering) |
+| Check that a server change won't break the screen | [Checking changes](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#checking-changes)                                  |
+| Move my AI SDK tools to nitrolus                  | [Moving from the AI SDK](https://github.com/NavodPeiris/nitrolus/blob/main/docs/reference.md#moving-from-the-ai-sdk)                      |
 
 </details>
 
@@ -488,6 +492,8 @@ Found a problem? [Open an issue](https://github.com/NavodPeiris/nitrolus/issues)
 
 <details>
 <summary><strong>Contributing</strong></summary>
+
+Always run tests and make sure nothing is failing. You may change tests if necessary but behavior should be acceptable.
 
 ```sh
 pnpm install
